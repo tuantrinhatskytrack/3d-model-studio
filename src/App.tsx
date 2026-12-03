@@ -218,6 +218,9 @@ export function App() {
 
   const handleSelectRenderMode = (mode: StudioRenderMode) => {
     setRenderMode(mode)
+    if (mode !== 'pbr' && sidebarTab === 'materials') {
+      setSidebarTab('geometry')
+    }
     if (mode === 'blueprint' && !calloutsVisible && explodePercent > 0) {
       setCalloutsVisible(true)
     }
@@ -259,6 +262,13 @@ export function App() {
     }
     setObjState(fresh)
     saveObjectState(activeDef.id, fresh)
+    setExplodePercent(0)
+    setEdgeDetailPercent(50)
+    setDashedGuidesVisible(true)
+    setCalloutsVisible(false)
+    setVisibleParts(prev => Object.fromEntries(Object.keys(prev).map(k => [k, true])))
+    setCameraPreset('iso')
+    setCameraResetNonce(n => n + 1)
   }
 
   const handleCopyOverridesJson = async () => {
@@ -732,13 +742,19 @@ export function App() {
                 </label>
               </div>
             </div>
+
+            <div style={{ ...styles.actionRow, marginTop: 10 }}>
+              <button onClick={handleResetDefaults} style={styles.ghostBtn}>
+                Reset Defaults
+              </button>
+            </div>
           </div>
 
           {/* Sidebar Section Tabs */}
           <div style={styles.tabRow}>
             {(
               [
-                ['materials', 'Finishes'],
+                ...(renderMode === 'pbr' ? ([['materials', 'Finishes']] as const) : []),
                 ['geometry', 'Parameters'],
                 ['parts', `Parts (${partSummaries.length})`],
               ] as const
@@ -754,12 +770,9 @@ export function App() {
           </div>
 
           <div style={styles.scrollBody}>
-            {sidebarTab === 'materials' && (
+            {renderMode === 'pbr' && sidebarTab === 'materials' && (
               <>
                 <div style={styles.actionRow}>
-                  <button onClick={handleResetDefaults} style={styles.ghostBtn}>
-                    Reset Defaults
-                  </button>
                   <button onClick={handleCopyOverridesJson} style={styles.ghostBtn}>
                     {copiedNotice ? 'Copied JSON' : 'Copy Overrides JSON'}
                   </button>
