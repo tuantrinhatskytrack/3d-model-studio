@@ -70,25 +70,47 @@ function addCenteredHydraulicStrut(
   rodMesh.position.copy(b).addScaledVector(dir, -rodLen * 0.5)
   parent.add(rodMesh)
 
-  const lugW = clevisSpanAxis === 'x' ? bodyRadius * 2.3 : bodyRadius * 1.85
-  const lugD = clevisSpanAxis === 'x' ? bodyRadius * 1.85 : bodyRadius * 2.3
-  const lugGeom = createRoundedExtrudeBox(tracker, lugW, bodyRadius * 2.0, lugD, bodyRadius * 0.4, 1, 8)
+  const lugSpan = bodyRadius * 2.15
+  const eyeOuterR = bodyRadius * 1.3
+  const eyeBossGeom = tracker.g(new THREE.CylinderGeometry(eyeOuterR, eyeOuterR, lugSpan, 28))
+  if (clevisSpanAxis === 'x') eyeBossGeom.rotateZ(Math.PI / 2)
+  else eyeBossGeom.rotateX(Math.PI / 2)
 
-  const pinLen = (clevisSpanAxis === 'x' ? lugW : lugD) * 1.12
-  const pinGeom = tracker.g(new THREE.CylinderGeometry(bodyRadius * 0.58, bodyRadius * 0.58, pinLen, 24))
+  const pinLen = lugSpan * 1.18
+  const pinGeom = tracker.g(new THREE.CylinderGeometry(bodyRadius * 0.65, bodyRadius * 0.65, pinLen, 24))
   if (clevisSpanAxis === 'x') pinGeom.rotateZ(Math.PI / 2)
   else pinGeom.rotateX(Math.PI / 2)
 
   for (const pt of [a, b]) {
-    const lug = new THREE.Mesh(lugGeom, sleeveMat)
-    lug.quaternion.copy(quat)
-    lug.position.copy(pt)
-    parent.add(lug)
+    const eyeBoss = new THREE.Mesh(eyeBossGeom, sleeveMat)
+    eyeBoss.position.copy(pt)
+    parent.add(eyeBoss)
 
     const pin = new THREE.Mesh(pinGeom, pinMat)
     pin.position.copy(pt)
     parent.add(pin)
   }
+}
+
+/**
+ * Adds a slim structural mounting pedestal from a beam centerline up into a clevis eye collar.
+ */
+function addClevisPedestal(
+  parent: THREE.Group,
+  tracker: ResourceTracker,
+  basePt: THREE.Vector3,
+  clevisPt: THREE.Vector3,
+  clevisSpanAxis: 'x' | 'z',
+  bodyRadius: number,
+  mat: THREE.Material
+): void {
+  const len = basePt.distanceTo(clevisPt)
+  if (len < 1e-4) return
+  const trimT = Math.max(0.45, 1 - (bodyRadius * 0.55) / len)
+  const stopPt = basePt.clone().lerp(clevisPt, trimT)
+  const w = clevisSpanAxis === 'x' ? bodyRadius * 1.85 : bodyRadius * 1.75
+  const d = clevisSpanAxis === 'x' ? bodyRadius * 1.75 : bodyRadius * 1.85
+  addCleanArmorLink(parent, tracker, basePt, stopPt, w, d, mat, 0, Math.min(0.0018, bodyRadius * 0.4))
 }
 
 /**
@@ -488,9 +510,9 @@ function buildManipulatorArmAssembly(
 
   const upperArmDir = new THREE.Vector3().subVectors(elbowPt, shoulderPt).normalize()
   const upperNormalUnder = new THREE.Vector3(0, -upperArmDir.z, upperArmDir.y).normalize()
-  const elbowCylLinkA = new THREE.Vector3().lerpVectors(shoulderPt, elbowPt, 0.3)
-  const elbowCylA = elbowCylLinkA.clone().addScaledVector(upperNormalUnder, 0.0095)
-  addCleanArmorLink(arm, tracker, elbowCylLinkA, elbowCylA, 0.009, 0.008, trussMat, 0, 0.0018)
+  const elbowCylLinkA = new THREE.Vector3().lerpVectors(shoulderPt, elbowPt, 0.22)
+  const elbowCylA = elbowCylLinkA.clone().addScaledVector(upperNormalUnder, 0.0115)
+  addClevisPedestal(arm, tracker, elbowCylLinkA, elbowCylA, 'x', 0.0032, trussMat)
 
   // Flush Elbow Hinge Hub (`width = 0.0155` aligned strictly with upper arm and forearm!)
   const elbowHubGeom = tracker.g(new THREE.CylinderGeometry(0.0092, 0.0092, 0.0155, 40))
@@ -516,11 +538,11 @@ function buildManipulatorArmAssembly(
 
   const forearmDir = new THREE.Vector3().subVectors(wristPt, elbowPt).normalize()
   const forearmQuat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), forearmDir)
-  // Single clean Elbow Actuator spanning under upperArm -> rear forearm (`31.2 -> 55.8mm`, zero clipping across 0..100%)
+  // Single clean Elbow Actuator spanning clear outside upperArm (`11.5mm`) -> rear forearm (`13.0mm`)
   const forearmBackNormal = new THREE.Vector3(0, -forearmDir.z, forearmDir.y).normalize()
-  const elbowCylLinkB = new THREE.Vector3().lerpVectors(elbowPt, wristPt, 0.32)
-  const elbowCylB = elbowCylLinkB.clone().addScaledVector(forearmBackNormal, 0.009)
-  addCleanArmorLink(arm, tracker, elbowCylLinkB, elbowCylB, 0.009, 0.008, trussMat, 0, 0.0018)
+  const elbowCylLinkB = new THREE.Vector3().lerpVectors(elbowPt, wristPt, 0.28)
+  const elbowCylB = elbowCylLinkB.clone().addScaledVector(forearmBackNormal, 0.013)
+  addClevisPedestal(arm, tracker, elbowCylLinkB, elbowCylB, 'x', 0.0032, trussMat)
   addCenteredHydraulicStrut(arm, tracker, elbowCylA, elbowCylB, 0.0032, 'x', trussMat, metalMat, metalMat, 0.0295, 0.03)
 
   const wristCollarGeom = tracker.g(new THREE.CylinderGeometry(0.006, 0.006, 0.0155, 32))
@@ -611,23 +633,23 @@ function buildRadialSpiderLeg(
   const leg = new THREE.Group()
   leg.name = id
 
-  // Coaxial inward axle pin plugging tightly into pelvis hip socket
+  // Coaxial inward hip axle & collar cleanly spaced outside pelvis hip socket (zero femur-to-socket overlap 0..100%)
   addMachinedSocketSleeve(
     leg,
     tracker,
-    new THREE.Vector3(0.004, 0, 0),
+    new THREE.Vector3(-0.002, 0, 0),
     new THREE.Vector3(-1, 0, 0),
-    0.0145,
-    0.02,
+    0.014,
+    0.018,
     trussMat,
     metalMat,
     48
   )
 
-  const innerPinGeom = tracker.g(new THREE.CylinderGeometry(0.0082, 0.0082, 0.036, 32))
+  const innerPinGeom = tracker.g(new THREE.CylinderGeometry(0.01, 0.01, 0.036, 32))
   innerPinGeom.rotateZ(Math.PI / 2)
   const innerPin = new THREE.Mesh(innerPinGeom, metalMat)
-  innerPin.position.set(-0.01, 0, 0)
+  innerPin.position.set(-0.008, 0, 0)
   leg.add(innerPin)
 
   const extT = THREE.MathUtils.clamp(flexPct / 100, 0, 1)
@@ -642,9 +664,9 @@ function buildRadialSpiderLeg(
 
   const femurPodPivot = new THREE.Group()
   femurPodPivot.rotation.z = thighSlopeRad
-  const femurPodGeom = createRoundedExtrudeBox(tracker, FEMUR_LEN + 0.004, 0.034, 0.04, 0.007, 2, 10)
+  const femurPodGeom = createRoundedExtrudeBox(tracker, FEMUR_LEN - 0.006, 0.034, 0.04, 0.007, 2, 10)
   const femurPod = new THREE.Mesh(femurPodGeom, whiteMat)
-  femurPod.position.set(FEMUR_LEN * 0.46, 0.0, 0)
+  femurPod.position.set(FEMUR_LEN * 0.55, 0.0, 0)
   femurPodPivot.add(femurPod)
   leg.add(femurPodPivot)
 
@@ -668,24 +690,24 @@ function buildRadialSpiderLeg(
   // Main diagonal knee truss frame (`upperPivot -> kneePeak`) — NO redundant dangling stub!
   addCleanArmorLink(leg, tracker, upperPivot, kneePeak, 0.018, 0.026, whiteMat, 0.004, 0.003)
 
-  // Actuator 1 (Hip-Knee Truss Joint `upperPivot`): top femur clevis -> across `upperPivot` -> truss top clevis
+  // Actuator 1 (Hip-Knee Truss Joint `upperPivot`): clevises mounted strictly proud of femur (`22.5mm > 17mm`) & truss (`18.5mm > 13mm`)
   const topFemurLinkAnchor = new THREE.Vector3(
     Math.cos(thighSlopeRad) * (FEMUR_LEN * 0.5),
     Math.sin(thighSlopeRad) * (FEMUR_LEN * 0.5),
     0
   )
   const topFemurClevis = new THREE.Vector3(
-    topFemurLinkAnchor.x - Math.sin(thighSlopeRad) * 0.015,
-    topFemurLinkAnchor.y + Math.cos(thighSlopeRad) * 0.015,
+    topFemurLinkAnchor.x - Math.sin(thighSlopeRad) * 0.0225,
+    topFemurLinkAnchor.y + Math.cos(thighSlopeRad) * 0.0225,
     0
   )
-  addCleanArmorLink(leg, tracker, topFemurLinkAnchor, topFemurClevis, 0.011, 0.015, trussMat, 0, 0.002)
+  addClevisPedestal(leg, tracker, topFemurLinkAnchor, topFemurClevis, 'z', 0.0046, trussMat)
 
   const trussTopAnchor = new THREE.Vector3().lerpVectors(upperPivot, kneePeak, 0.56)
   const cyl1TrussClevis = trussTopAnchor.clone().add(
-    new THREE.Vector3(-Math.sin(trussAngleRad) * 0.015, Math.cos(trussAngleRad) * 0.015, 0)
+    new THREE.Vector3(-Math.sin(trussAngleRad) * 0.0185, Math.cos(trussAngleRad) * 0.0185, 0)
   )
-  addCleanArmorLink(leg, tracker, trussTopAnchor, cyl1TrussClevis, 0.011, 0.015, trussMat, 0, 0.002)
+  addClevisPedestal(leg, tracker, trussTopAnchor, cyl1TrussClevis, 'z', 0.0046, trussMat)
   addCenteredHydraulicStrut(leg, tracker, topFemurClevis, cyl1TrussClevis, 0.0046, 'z', trussMat, metalMat, metalMat, 0.036, 0.036)
 
   // Protruding Angled Knee Armor Cowl & Dark Bumper Block aligned strictly with shin axis
@@ -746,20 +768,19 @@ function buildRadialSpiderLeg(
   ankleHub.position.copy(ankleJoint)
   leg.add(ankleHub)
 
-  // Actuator 2 (Knee Hinge `kneePeak`): connects Link 2 (`truss` underside) across `kneePeak` directly onto Link 3 (`shin` rear)!
-  // Keeps every piston strictly across ONE rotary joint (`1 joint = 1 actuator`), ZERO rod poking out or separating across 0..100%!
+  // Actuator 2 (Knee Hinge `kneePeak`): clevises strictly proud of truss underside (`18mm > 13mm`) & shin rear (`14mm > 9mm`)
   const trussDir = new THREE.Vector3().subVectors(kneePeak, upperPivot).normalize()
   const trussUnderNormal = new THREE.Vector3(trussDir.y, -trussDir.x, 0).normalize()
-  const trussLinkPt = new THREE.Vector3().lerpVectors(upperPivot, kneePeak, 0.38)
-  const cyl2A = trussLinkPt.clone().addScaledVector(trussUnderNormal, 0.008)
-  addCleanArmorLink(leg, tracker, trussLinkPt, cyl2A, 0.01, 0.012, trussMat, 0, 0.002)
+  const trussLinkPt = new THREE.Vector3().lerpVectors(upperPivot, kneePeak, 0.14)
+  const cyl2A = trussLinkPt.clone().addScaledVector(trussUnderNormal, 0.018)
+  addClevisPedestal(leg, tracker, trussLinkPt, cyl2A, 'z', 0.004, trussMat)
 
   const shinDir = new THREE.Vector3().subVectors(ankleJoint, kneePeak).normalize()
   const shinBackNormal = new THREE.Vector3(-shinDir.y, shinDir.x, 0).normalize()
-  const shinAttachPt = new THREE.Vector3().lerpVectors(shinTop, ankleJoint, 0.28)
-  const cyl2EndPt = shinAttachPt.clone().addScaledVector(shinBackNormal, -0.008)
-  addCleanArmorLink(leg, tracker, shinAttachPt, cyl2EndPt, 0.01, 0.012, trussMat, 0, 0.002)
-  addCenteredHydraulicStrut(leg, tracker, cyl2A, cyl2EndPt, 0.004, 'z', trussMat, metalMat, metalMat, 0.03, 0.031)
+  const shinAttachPt = new THREE.Vector3().lerpVectors(shinTop, ankleJoint, 0.22)
+  const cyl2EndPt = shinAttachPt.clone().addScaledVector(shinBackNormal, -0.014)
+  addClevisPedestal(leg, tracker, shinAttachPt, cyl2EndPt, 'z', 0.004, trussMat)
+  addCenteredHydraulicStrut(leg, tracker, cyl2A, cyl2EndPt, 0.004, 'z', trussMat, metalMat, metalMat, 0.032, 0.033)
 
   // Watertight Seated Heel & Crescent Scimitar Foot (`groundPlaneY`):
   // - Cleats rest flat at `groundPlaneY` (y: `groundPlaneY .. groundPlaneY + 0.0022`)
@@ -990,7 +1011,7 @@ export const quadrupedMechV2Definition: ObjectDefinition = {
       const legRotY = cfg.sx === 1 ? cfg.yaw : Math.PI + cfg.yaw
       const outDir = new THREE.Vector3(Math.cos(legRotY), 0, -Math.sin(legRotY))
       const socketBase = new THREE.Vector3(cfg.sx * (hipSocketX - 0.014), 0, cfg.zPos)
-      addMachinedSocketSleeve(pelvisGroup, ctx.tracker, socketBase, outDir, 0.0185, 0.034, armorMat, trussMat, 48)
+      addMachinedSocketSleeve(pelvisGroup, ctx.tracker, socketBase, outDir, 0.0185, 0.032, armorMat, trussMat, 48)
     }
 
     root.add(pelvisGroup)
@@ -1223,7 +1244,7 @@ export const quadrupedMechV2Definition: ObjectDefinition = {
       const outDir = new THREE.Vector3(Math.cos(legRotY), 0, -Math.sin(legRotY))
       const socketBase = new THREE.Vector3(cfg.sx * (hipSocketX - 0.014), hipHeight, cfg.zPos)
 
-      leg.position.copy(socketBase).addScaledVector(outDir, 0.031)
+      leg.position.copy(socketBase).addScaledVector(outDir, 0.044)
       leg.rotation.y = legRotY
       root.add(leg)
       radialLegs.push(leg)

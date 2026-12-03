@@ -70,25 +70,44 @@ function addCenteredHydraulicStrut(
   rodMesh.position.copy(b).addScaledVector(dir, -rodLen * 0.5)
   parent.add(rodMesh)
 
-  const lugW = clevisSpanAxis === 'x' ? bodyRadius * 2.4 : bodyRadius * 1.9
-  const lugD = clevisSpanAxis === 'x' ? bodyRadius * 1.9 : bodyRadius * 2.4
-  const lugGeom = createRoundedExtrudeBox(tracker, lugW, bodyRadius * 2.0, lugD, bodyRadius * 0.4, 1, 8)
+  const lugSpan = bodyRadius * 2.15
+  const eyeOuterR = bodyRadius * 1.3
+  const eyeBossGeom = tracker.g(new THREE.CylinderGeometry(eyeOuterR, eyeOuterR, lugSpan, 28))
+  if (clevisSpanAxis === 'x') eyeBossGeom.rotateZ(Math.PI / 2)
+  else eyeBossGeom.rotateX(Math.PI / 2)
 
-  const pinLen = (clevisSpanAxis === 'x' ? lugW : lugD) * 1.1
-  const pinGeom = tracker.g(new THREE.CylinderGeometry(bodyRadius * 0.58, bodyRadius * 0.58, pinLen, 24))
+  const pinLen = lugSpan * 1.18
+  const pinGeom = tracker.g(new THREE.CylinderGeometry(bodyRadius * 0.65, bodyRadius * 0.65, pinLen, 24))
   if (clevisSpanAxis === 'x') pinGeom.rotateZ(Math.PI / 2)
   else pinGeom.rotateX(Math.PI / 2)
 
   for (const pt of [a, b]) {
-    const lug = new THREE.Mesh(lugGeom, sleeveMat)
-    lug.quaternion.copy(quat)
-    lug.position.copy(pt)
-    parent.add(lug)
+    const eyeBoss = new THREE.Mesh(eyeBossGeom, sleeveMat)
+    eyeBoss.position.copy(pt)
+    parent.add(eyeBoss)
 
     const pin = new THREE.Mesh(pinGeom, pinMat)
     pin.position.copy(pt)
     parent.add(pin)
   }
+}
+
+function addClevisPedestal(
+  parent: THREE.Group,
+  tracker: ResourceTracker,
+  basePt: THREE.Vector3,
+  clevisPt: THREE.Vector3,
+  clevisSpanAxis: 'x' | 'z',
+  bodyRadius: number,
+  mat: THREE.Material
+): void {
+  const len = basePt.distanceTo(clevisPt)
+  if (len < 1e-4) return
+  const trimT = Math.max(0.45, 1 - (bodyRadius * 0.55) / len)
+  const stopPt = basePt.clone().lerp(clevisPt, trimT)
+  const w = clevisSpanAxis === 'x' ? bodyRadius * 1.85 : bodyRadius * 1.75
+  const d = clevisSpanAxis === 'x' ? bodyRadius * 1.75 : bodyRadius * 1.85
+  addCleanArmorLink(parent, tracker, basePt, stopPt, w, d, mat, 0, Math.min(0.0018, bodyRadius * 0.4))
 }
 
 /**
@@ -508,19 +527,19 @@ function buildLegAssembly(
   const outerNormalYZ = (d: THREE.Vector3) =>
     new THREE.Vector3(0, zDir * d.z, -zDir * d.y).normalize()
 
-  // Actuator 1 (Knee Joint): connects Link 1 (`femur` underside) cleanly across `kneePos` onto Link 2 (`midLink` rear)!
+  // Actuator 1 (Knee Joint): clevises strictly proud of femur (`19mm > 14mm`) & midLink (`16mm > 11mm`)
   const femurDirV1 = new THREE.Vector3().subVectors(kneePos, upperHipPivot).normalize()
   const femurOuterV1 = outerNormalYZ(femurDirV1)
-  const cyl1LinkA = new THREE.Vector3().lerpVectors(upperHipPivot, kneePos, 0.5)
-  const cyl1A = cyl1LinkA.clone().addScaledVector(femurOuterV1, -0.01)
-  addCleanArmorLink(leg, tracker, cyl1LinkA, cyl1A, 0.012, 0.011, trussMat, 0, 0.002)
+  const cyl1LinkA = new THREE.Vector3().lerpVectors(upperHipPivot, kneePos, 0.28)
+  const cyl1A = cyl1LinkA.clone().addScaledVector(femurOuterV1, -0.019)
+  addClevisPedestal(leg, tracker, cyl1LinkA, cyl1A, 'x', 0.0042, trussMat)
 
   const midDirV1 = new THREE.Vector3().subVectors(hockPos, kneePos).normalize()
   const midOuterV1 = outerNormalYZ(midDirV1)
-  const cyl1LinkB = new THREE.Vector3().lerpVectors(kneePos, hockPos, 0.52)
-  const cyl1B = cyl1LinkB.clone().addScaledVector(midOuterV1, -0.01)
-  addCleanArmorLink(leg, tracker, cyl1LinkB, cyl1B, 0.012, 0.011, trussMat, 0, 0.002)
-  addCenteredHydraulicStrut(leg, tracker, cyl1A, cyl1B, 0.0042, 'x', trussMat, metalMat, metalMat, 0.029, 0.03)
+  const cyl1LinkB = new THREE.Vector3().lerpVectors(kneePos, hockPos, 0.38)
+  const cyl1B = cyl1LinkB.clone().addScaledVector(midOuterV1, -0.016)
+  addClevisPedestal(leg, tracker, cyl1LinkB, cyl1B, 'x', 0.0042, trussMat)
+  addCenteredHydraulicStrut(leg, tracker, cyl1A, cyl1B, 0.0042, 'x', trussMat, metalMat, metalMat, 0.0305, 0.031)
 
   // Flush joint hubs strictly matched to link thickness (`width <= beamW`)
   const jointHubGeom = tracker.g(new THREE.CylinderGeometry(0.0102, 0.0102, 0.021, 36))
@@ -550,16 +569,16 @@ function buildLegAssembly(
 
   addCleanArmorLink(leg, tracker, hockPos, anklePos, 0.015, isFront ? 0.018 : 0.02, whiteMat, 0.005, 0.003)
 
-  // Actuator 2 (Hock Joint): connects Link 2 (`midLink` front) cleanly across `hockPos` onto Link 3 (`shin` front)!
+  // Actuator 2 (Hock Joint): clevises strictly proud of midLink front (`16.5mm > 11mm`) & shin front (`16.5mm > 10mm`)
   const cyl2LinkA = new THREE.Vector3().lerpVectors(kneePos, hockPos, 0.38)
-  const cyl2A = cyl2LinkA.clone().addScaledVector(midOuterV1, 0.016)
-  addCleanArmorLink(leg, tracker, cyl2LinkA, cyl2A, 0.011, 0.01, trussMat, 0, 0.002)
+  const cyl2A = cyl2LinkA.clone().addScaledVector(midOuterV1, 0.0165)
+  addClevisPedestal(leg, tracker, cyl2LinkA, cyl2A, 'x', 0.0038, trussMat)
 
   const shinDirV1 = new THREE.Vector3().subVectors(anklePos, hockPos).normalize()
   const shinOuterV1 = outerNormalYZ(shinDirV1)
   const cyl2LinkB = new THREE.Vector3().lerpVectors(hockPos, anklePos, 0.48)
-  const cyl2B = cyl2LinkB.clone().addScaledVector(shinOuterV1, 0.016)
-  addCleanArmorLink(leg, tracker, cyl2LinkB, cyl2B, 0.011, 0.01, trussMat, 0, 0.002)
+  const cyl2B = cyl2LinkB.clone().addScaledVector(shinOuterV1, 0.0165)
+  addClevisPedestal(leg, tracker, cyl2LinkB, cyl2B, 'x', 0.0038, trussMat)
 
   addCenteredHydraulicStrut(leg, tracker, cyl2A, cyl2B, 0.0038, 'x', trussMat, metalMat, metalMat, 0.035, 0.036)
 
