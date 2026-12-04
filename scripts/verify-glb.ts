@@ -8,6 +8,7 @@ import { installNodeGltfPolyfills } from '../src/core/node-gltf-polyfills.ts'
 installNodeGltfPolyfills()
 
 import { createPrng } from '../src/core/geometry.ts'
+import type { ActuatorInvariantRecord } from '../src/core/kinematics.ts'
 import { createMaterialSlotManager, createResourceTracker } from '../src/core/materials.ts'
 import { createStudioAssemblyController, traverseOwnMeshes } from '../src/core/technical-overlays.ts'
 import { getObjectDefinition } from '../src/objects/registry.ts'
@@ -112,71 +113,151 @@ function inspectRawGlbChunks(buf: Buffer): GlbHeaderInspection {
   return { json: jsonObj, binChunk, pngCount }
 }
 
-function checkConnectivityForDefinition(objectId: string): {
+function verifyDefinitionPoses(objectId: string): {
   partCount: number
   detachedParts: string[]
+  sweepCount: number
+  actuatorCount: number
 } {
   const def = getObjectDefinition(objectId)
-  if (!def) return { partCount: 0, detachedParts: [] }
+  if (!def) return { partCount: 0, detachedParts: [], sweepCount: 0, actuatorCount: 0 }
 
-  const defaultParams: Record<string, number | boolean | string> = {}
+  const baseParams: Record<string, number | boolean | string> = {}
+  const sliders = (def.params ?? []).filter(p => p.type === 'slider')
   for (const p of def.params ?? []) {
-    defaultParams[p.id] = p.defaultValue
+    baseParams[p.id] = p.defaultValue
+  }
+
+  const poseConfigs: Array<{ tag: string; params: Record<string, number | boolean | string> }> = [
+    { tag: 'default', params: { ...baseParams } },
+  ]
+  if (sliders.length > 0) {
+    const allMin = { ...baseParams }
+    const allMax = { ...baseParams }
+    for (const s of sliders) {
+      allMin[s.id] = s.min
+      allMax[s.id] = s.max
+    }
+    poseConfigs.push({ tag: 'all-min', params: allMin }, { tag: 'all-max', params: allMax })
+    if (sliders.length > 1) {
+      for (const s of sliders) {
+        poseConfigs.push({ tag: `${s.id}=min`, params: { ...baseParams, [s.id]: s.min } })
+        poseConfigs.push({ tag: `${s.id}=max`, params: { ...baseParams, [s.id]: s.max } })
+      }
+    }
   }
 
   const slotManager = createMaterialSlotManager(def.materialSlots)
-  const objectTracker = createResourceTracker()
-  const buildResult = def.build({
-    params: defaultParams,
-    tracker: objectTracker,
-    mat: slotId => slotManager.get(slotId),
-    prng: seed => createPrng(seed ?? 1),
-  })
-  const ctrl = createStudioAssemblyController(buildResult, slotManager, objectTracker)
+  let defaultPartCount = 0
+  let defaultDetached: string[] = []
+  let maxActuatorCount = 0
 
   try {
-    ctrl.root.updateMatrixWorld(true)
-    const partRoots = ctrl.getPartRootSet()
-    const solidBoxes: Array<{ id: string; box: THREE.Box3; rawMinY: number }> = []
-    const meshBox = new THREE.Box3()
-
-    for (const part of ctrl.parts) {
-      if (part.technicalRole === 'exclude') continue
-      const pBox = new THREE.Box3()
-      traverseOwnMeshes(part.object3D, partRoots, mesh => {
-        meshBox.setFromObject(mesh)
-        if (!meshBox.isEmpty()) pBox.union(meshBox)
+    for (const pose of poseConfigs) {
+      const objectTracker = createResourceTracker()
+      const buildResult = def.build({
+        params: pose.params,
+        tracker: objectTracker,
+        mat: slotId => slotManager.get(slotId),
+        prng: seed => createPrng(seed ?? 1),
       })
-      if (!pBox.isEmpty()) {
-        const rawMinY = pBox.min.y
-        // Inflate by 2.5mm tolerance to detect physical contact / fastener mating
-        pBox.expandByScalar(0.0025)
-        solidBoxes.push({ id: part.id, box: pBox, rawMinY })
-      }
-    }
+      const ctrl = createStudioAssemblyController(buildResult, slotManager, objectTracker)
 
-    const detachedParts: string[] = []
-    if (solidBoxes.length > 1) {
-      for (let i = 0; i < solidBoxes.length; i++) {
-        const cur = solidBoxes[i]
-        // Ground-contact parts (feet/glides) are anchored to y=0
-        let connected = Math.abs(cur.rawMinY) <= 0.0025
-        for (let j = 0; j < solidBoxes.length; j++) {
-          if (i === j) continue
-          if (cur.box.intersectsBox(solidBoxes[j].box)) {
-            connected = true
-            break
+      try {
+        ctrl.root.updateMatrixWorld(true)
+        const partRoots = ctrl.getPartRootSet()
+        const solidBoxes: Array<{ id: string; box: THREE.Box3; rawMinY: number }> = []
+        const meshBox = new THREE.Box3()
+        let poseMinY = Infinity
+
+        for (const part of ctrl.parts) {
+          if (part.technicalRole === 'exclude') continue
+          const pBox = new THREE.Box3()
+          traverseOwnMeshes(part.object3D, partRoots, mesh => {
+            meshBox.setFromObject(mesh)
+            if (!meshBox.isEmpty()) pBox.union(meshBox)
+          })
+          if (!pBox.isEmpty()) {
+            const rawMinY = pBox.min.y
+            poseMinY = Math.min(poseMinY, rawMinY)
+            // Inflate by 2.5mm tolerance to detect physical contact / fastener mating
+            pBox.expandByScalar(0.0025)
+            solidBoxes.push({ id: part.id, box: pBox, rawMinY })
           }
         }
-        if (!connected) {
-          detachedParts.push(cur.id)
+
+        if (Number.isFinite(poseMinY) && Math.abs(poseMinY) > 0.002) {
+          throw new Error(
+            `Parametric sweep grounding failed at "${pose.tag}": minY = ${poseMinY.toFixed(5)}m (expected 0.0000m ± 0.0020m).`
+          )
         }
+
+        const detachedParts: string[] = []
+        if (solidBoxes.length > 1) {
+          for (let i = 0; i < solidBoxes.length; i++) {
+            const cur = solidBoxes[i]
+            let connected = Math.abs(cur.rawMinY) <= 0.0025
+            for (let j = 0; j < solidBoxes.length; j++) {
+              if (i === j) continue
+              if (cur.box.intersectsBox(solidBoxes[j].box)) {
+                connected = true
+                break
+              }
+            }
+            if (!connected) detachedParts.push(cur.id)
+          }
+        }
+
+        if (detachedParts.length > 0 && pose.tag !== 'default') {
+          throw new Error(
+            `Parametric sweep connectivity failed for "${objectId}" at "${pose.tag}": detached [${detachedParts.join(', ')}].`
+          )
+        }
+
+        // Validate registered hydraulic actuator stroke & hub-clearance invariants
+        let actuatorCount = 0
+        ctrl.root.traverse(node => {
+          const checks = node.userData.actuatorChecks as ActuatorInvariantRecord[] | undefined
+          if (!checks) return
+          for (const rec of checks) {
+            actuatorCount++
+            const name = rec.label ?? (node.name || 'actuator')
+            if (rec.span > rec.sleeveLen + rec.rodLen + 0.0005) {
+              throw new Error(
+                `Actuator separated at "${pose.tag}" (${name}): span=${rec.span.toFixed(4)}m > sleeve+rod=${(rec.sleeveLen + rec.rodLen).toFixed(4)}m.`
+              )
+            }
+            const maxSeg = Math.max(rec.sleeveLen, rec.rodLen)
+            if (rec.span < maxSeg - 0.0005) {
+              throw new Error(
+                `Actuator poked past clevis at "${pose.tag}" (${name}): span=${rec.span.toFixed(4)}m < maxSeg=${maxSeg.toFixed(4)}m.`
+              )
+            }
+            if (rec.hubClearance !== undefined && rec.minHubRadius !== undefined && rec.hubClearance < rec.minHubRadius) {
+              throw new Error(
+                `Actuator clipped joint hub at "${pose.tag}" (${name}): clearance=${rec.hubClearance.toFixed(4)}m < hubR=${rec.minHubRadius.toFixed(4)}m.`
+              )
+            }
+          }
+        })
+        maxActuatorCount = Math.max(maxActuatorCount, actuatorCount)
+
+        if (pose.tag === 'default') {
+          defaultPartCount = ctrl.parts.length
+          defaultDetached = detachedParts
+        }
+      } finally {
+        ctrl.dispose()
       }
     }
 
-    return { partCount: ctrl.parts.length, detachedParts }
+    return {
+      partCount: defaultPartCount,
+      detachedParts: defaultDetached,
+      sweepCount: poseConfigs.length,
+      actuatorCount: maxActuatorCount,
+    }
   } finally {
-    ctrl.dispose()
     slotManager.dispose()
   }
 }
@@ -259,7 +340,7 @@ async function main() {
   }
 
   const inferredId = explicitObjectId ?? path.basename(glbPath, '.glb')
-  const conn = checkConnectivityForDefinition(inferredId)
+  const conn = verifyDefinitionPoses(inferredId)
   if (conn.detachedParts.length > 0) {
     throw new Error(
       `Assembled connectivity check failed for "${inferredId}": floating/detached parts [${conn.detachedParts.join(', ')}].`
@@ -274,7 +355,7 @@ async function main() {
   const extensionsUsed = ((json.extensionsUsed as string[]) ?? []).join(',') || 'core-2.0'
 
   console.log(
-    `[verify-glb] PASS file=${path.basename(glbPath)} meshes=${meshCount} tris=${triangleCount} mats=${materialSet.size} pngTextures=${pngCount} lines=${lineCount} minY=${bounds.min.y.toFixed(5)}m envelopeMm=${dimsMm.join('x')} extensions=[${extensionsUsed}] connectivity=${conn.partCount > 0 ? `${conn.partCount}/${conn.partCount}-joined` : 'n/a'}`
+    `[verify-glb] PASS file=${path.basename(glbPath)} meshes=${meshCount} tris=${triangleCount} mats=${materialSet.size} pngTextures=${pngCount} lines=${lineCount} minY=${bounds.min.y.toFixed(5)}m envelopeMm=${dimsMm.join('x')} extensions=[${extensionsUsed}] connectivity=${conn.partCount > 0 ? `${conn.partCount}/${conn.partCount}-joined` : 'n/a'} sweeps=${conn.sweepCount} actuators=${conn.actuatorCount}`
   )
 }
 

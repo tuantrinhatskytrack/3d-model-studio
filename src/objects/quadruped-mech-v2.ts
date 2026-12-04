@@ -1,142 +1,12 @@
 import * as THREE from 'three'
 import { createRoundedExtrudeBox, createVariableTubeGeometry } from '../core/geometry.ts'
+import {
+  addCenteredHydraulicStrut,
+  addCleanArmorLink,
+  addClevisPedestal,
+  addMachinedSocketSleeve,
+} from '../core/kinematics.ts'
 import type { ObjectDefinition, PartSpec, ResourceTracker } from '../core/types.ts'
-
-/**
- * Builds a clean, seam-free multi-tiered cylindrical sleeve/socket using 48-segment cylinders.
- */
-function addMachinedSocketSleeve(
-  parent: THREE.Group,
-  tracker: ResourceTracker,
-  origin: THREE.Vector3,
-  axisDir: THREE.Vector3,
-  outerRadius: number,
-  length: number,
-  sleeveMat: THREE.Material,
-  trimMat: THREE.Material,
-  radialSegments = 48
-): void {
-  const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axisDir.clone().normalize())
-
-  const bodyGeom = tracker.g(new THREE.CylinderGeometry(outerRadius, outerRadius, length, radialSegments))
-  const body = new THREE.Mesh(bodyGeom, sleeveMat)
-  body.quaternion.copy(quat)
-  body.position.copy(origin).addScaledVector(axisDir, length * 0.5)
-  parent.add(body)
-
-  const rimGeom = tracker.g(
-    new THREE.CylinderGeometry(outerRadius * 1.05, outerRadius * 1.05, Math.max(0.004, length * 0.14), radialSegments)
-  )
-  const rim = new THREE.Mesh(rimGeom, trimMat)
-  rim.quaternion.copy(quat)
-  rim.position.copy(origin).addScaledVector(axisDir, length - length * 0.07)
-  parent.add(rim)
-}
-
-/**
- * Builds a centered hydraulic piston damper spanning strictly along the structural axis between
- * two oriented clevis brackets aligned cleanly with `dir` so nothing juts obliquely out of the limb.
- */
-function addCenteredHydraulicStrut(
-  parent: THREE.Group,
-  tracker: ResourceTracker,
-  a: THREE.Vector3,
-  b: THREE.Vector3,
-  bodyRadius: number,
-  clevisSpanAxis: 'x' | 'z',
-  sleeveMat: THREE.Material,
-  rodMat: THREE.Material,
-  pinMat: THREE.Material,
-  fixedSleeveLen?: number,
-  fixedRodLen?: number
-): void {
-  const span = a.distanceTo(b)
-  if (span < 1e-4) return
-  const dir = new THREE.Vector3().subVectors(b, a).normalize()
-  const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir)
-
-  // Real physical telescoping damper: barrel & rod keep fixed length and telescope inside one another
-  const sleeveLen = Math.min(span * 0.92, fixedSleeveLen ?? span * 0.54)
-  const sleeveGeom = tracker.g(new THREE.CylinderGeometry(bodyRadius, bodyRadius, sleeveLen, 32))
-  const sleeveMesh = new THREE.Mesh(sleeveGeom, sleeveMat)
-  sleeveMesh.quaternion.copy(quat)
-  sleeveMesh.position.copy(a).addScaledVector(dir, sleeveLen * 0.5)
-  parent.add(sleeveMesh)
-
-  const rodLen = Math.min(span * 0.94, fixedRodLen ?? span * 0.55)
-  const rodGeom = tracker.g(new THREE.CylinderGeometry(bodyRadius * 0.54, bodyRadius * 0.54, rodLen, 28))
-  const rodMesh = new THREE.Mesh(rodGeom, rodMat)
-  rodMesh.quaternion.copy(quat)
-  rodMesh.position.copy(b).addScaledVector(dir, -rodLen * 0.5)
-  parent.add(rodMesh)
-
-  const lugSpan = bodyRadius * 2.15
-  const eyeOuterR = bodyRadius * 1.3
-  const eyeBossGeom = tracker.g(new THREE.CylinderGeometry(eyeOuterR, eyeOuterR, lugSpan, 28))
-  if (clevisSpanAxis === 'x') eyeBossGeom.rotateZ(Math.PI / 2)
-  else eyeBossGeom.rotateX(Math.PI / 2)
-
-  const pinLen = lugSpan * 1.18
-  const pinGeom = tracker.g(new THREE.CylinderGeometry(bodyRadius * 0.65, bodyRadius * 0.65, pinLen, 24))
-  if (clevisSpanAxis === 'x') pinGeom.rotateZ(Math.PI / 2)
-  else pinGeom.rotateX(Math.PI / 2)
-
-  for (const pt of [a, b]) {
-    const eyeBoss = new THREE.Mesh(eyeBossGeom, sleeveMat)
-    eyeBoss.position.copy(pt)
-    parent.add(eyeBoss)
-
-    const pin = new THREE.Mesh(pinGeom, pinMat)
-    pin.position.copy(pt)
-    parent.add(pin)
-  }
-}
-
-/**
- * Adds a slim structural mounting pedestal from a beam centerline up into a clevis eye collar.
- */
-function addClevisPedestal(
-  parent: THREE.Group,
-  tracker: ResourceTracker,
-  basePt: THREE.Vector3,
-  clevisPt: THREE.Vector3,
-  clevisSpanAxis: 'x' | 'z',
-  bodyRadius: number,
-  mat: THREE.Material
-): void {
-  const len = basePt.distanceTo(clevisPt)
-  if (len < 1e-4) return
-  const trimT = Math.max(0.45, 1 - (bodyRadius * 0.55) / len)
-  const stopPt = basePt.clone().lerp(clevisPt, trimT)
-  const w = clevisSpanAxis === 'x' ? bodyRadius * 1.85 : bodyRadius * 1.75
-  const d = clevisSpanAxis === 'x' ? bodyRadius * 1.75 : bodyRadius * 1.85
-  addCleanArmorLink(parent, tracker, basePt, stopPt, w, d, mat, 0, Math.min(0.0018, bodyRadius * 0.4))
-}
-
-/**
- * Connects two joints with a trimmed beveled armor link stopped inside the joint clevis.
- */
-function addCleanArmorLink(
-  parent: THREE.Group,
-  tracker: ResourceTracker,
-  pA: THREE.Vector3,
-  pB: THREE.Vector3,
-  wX: number,
-  dZ: number,
-  mat: THREE.Material,
-  trimEnds = 0.004,
-  bevelR = 0.0025
-): void {
-  const fullDist = pA.distanceTo(pB)
-  const netDist = Math.max(0.004, fullDist - trimEnds * 2)
-  const dir = new THREE.Vector3().subVectors(pB, pA).normalize()
-  const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir)
-  const box = createRoundedExtrudeBox(tracker, wX, netDist, dZ, bevelR, 2, 10)
-  const mesh = new THREE.Mesh(box, mat)
-  mesh.quaternion.copy(quat)
-  mesh.position.copy(pA).addScaledVector(dir, fullDist * 0.5)
-  parent.add(mesh)
-}
 
 /**
  * Sculpted 3D faceted angular knight-visor helmet cowl matching the reference silhouette.
@@ -543,7 +413,11 @@ function buildManipulatorArmAssembly(
   const elbowCylLinkB = new THREE.Vector3().lerpVectors(elbowPt, wristPt, 0.28)
   const elbowCylB = elbowCylLinkB.clone().addScaledVector(forearmBackNormal, 0.013)
   addClevisPedestal(arm, tracker, elbowCylLinkB, elbowCylB, 'x', 0.0032, trussMat)
-  addCenteredHydraulicStrut(arm, tracker, elbowCylA, elbowCylB, 0.0032, 'x', trussMat, metalMat, metalMat, 0.0295, 0.03)
+  addCenteredHydraulicStrut(arm, tracker, elbowCylA, elbowCylB, 0.0032, 'x', trussMat, metalMat, metalMat, 0.0295, 0.03, {
+    label: `${id}:elbow-actuator`,
+    hubCenter: elbowPt,
+    minHubRadius: 0.0092,
+  })
 
   const wristCollarGeom = tracker.g(new THREE.CylinderGeometry(0.006, 0.006, 0.0155, 32))
   wristCollarGeom.rotateZ(Math.PI / 2)
@@ -708,7 +582,11 @@ function buildRadialSpiderLeg(
     new THREE.Vector3(-Math.sin(trussAngleRad) * 0.0185, Math.cos(trussAngleRad) * 0.0185, 0)
   )
   addClevisPedestal(leg, tracker, trussTopAnchor, cyl1TrussClevis, 'z', 0.0046, trussMat)
-  addCenteredHydraulicStrut(leg, tracker, topFemurClevis, cyl1TrussClevis, 0.0046, 'z', trussMat, metalMat, metalMat, 0.036, 0.036)
+  addCenteredHydraulicStrut(leg, tracker, topFemurClevis, cyl1TrussClevis, 0.0046, 'z', trussMat, metalMat, metalMat, 0.036, 0.036, {
+    label: `${id}:hip-knee-truss-actuator`,
+    hubCenter: upperPivot,
+    minHubRadius: 0.012,
+  })
 
   // Protruding Angled Knee Armor Cowl & Dark Bumper Block aligned strictly with shin axis
   const kneeShieldRot = shinAngleRad + Math.PI * 0.35
@@ -780,7 +658,11 @@ function buildRadialSpiderLeg(
   const shinAttachPt = new THREE.Vector3().lerpVectors(shinTop, ankleJoint, 0.22)
   const cyl2EndPt = shinAttachPt.clone().addScaledVector(shinBackNormal, -0.014)
   addClevisPedestal(leg, tracker, shinAttachPt, cyl2EndPt, 'z', 0.004, trussMat)
-  addCenteredHydraulicStrut(leg, tracker, cyl2A, cyl2EndPt, 0.004, 'z', trussMat, metalMat, metalMat, 0.032, 0.033)
+  addCenteredHydraulicStrut(leg, tracker, cyl2A, cyl2EndPt, 0.004, 'z', trussMat, metalMat, metalMat, 0.032, 0.033, {
+    label: `${id}:knee-shin-actuator`,
+    hubCenter: kneePeak,
+    minHubRadius: 0.01,
+  })
 
   // Watertight Seated Heel & Crescent Scimitar Foot (`groundPlaneY`):
   // - Cleats rest flat at `groundPlaneY` (y: `groundPlaneY .. groundPlaneY + 0.0022`)
