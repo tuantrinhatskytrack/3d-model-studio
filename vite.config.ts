@@ -1,5 +1,6 @@
 import { defineConfig, type Connect, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
 import { execFile } from 'node:child_process'
 import fs from 'node:fs/promises'
 import os from 'node:os'
@@ -254,7 +255,7 @@ function studioBlendExportPlugin(): Plugin {
 
 export default defineConfig({
   base: './',
-  plugins: [react(), studioBlendExportPlugin()],
+  plugins: [react(), tailwindcss(), studioBlendExportPlugin()],
   server: {
     port: 5182,
   },

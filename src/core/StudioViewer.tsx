@@ -876,8 +876,9 @@ export const StudioViewer: React.FC<StudioViewerProps> = ({
               'radial-gradient(circle at 50% 40%, #ffffff 0%, #f8fafc 68%, #f1f5f9 100%)',
           }
 
-  const leaderStroke = renderMode === 'blueprint' ? '#3b82f6' : '#334155'
-  const labelColor = renderMode === 'blueprint' ? '#2563eb' : '#0f172a'
+  const leaderStroke = renderMode === 'blueprint' ? 'var(--primary)' : 'var(--foreground)'
+  const labelColor = renderMode === 'blueprint' ? '#2563eb' : 'var(--foreground)'
+  const labelHalo = renderMode === 'blueprint' ? 'var(--background)' : 'var(--muted)'
   const [dimW, dimH, dimD] = definition.defaultDimensionsMm
   const blueprintCode =
     definition.defaultView?.blueprintCode ??
@@ -924,7 +925,7 @@ export const StudioViewer: React.FC<StudioViewerProps> = ({
               markerHeight="6"
               orient="auto-start-reverse"
             >
-              <path d="M 0 1.2 L 7 4 L 0 6.8 z" fill={leaderStroke} />
+              <path d="M 0 1.2 L 7 4 L 0 6.8 z" style={{ fill: leaderStroke }} />
             </marker>
           </defs>
           {callouts.map(c => {
@@ -933,8 +934,10 @@ export const StudioViewer: React.FC<StudioViewerProps> = ({
               <g key={c.id}>
                 <polyline
                   points={`${outerX},${c.labelY} ${c.shelfX},${c.labelY} ${c.elbowX},${c.elbowY} ${c.anchorX},${c.anchorY}`}
-                  fill="none"
-                  stroke={leaderStroke}
+                  style={{
+                    fill: 'none',
+                    stroke: leaderStroke,
+                  }}
                   strokeWidth={1.1}
                   markerEnd="url(#studio-callout-arrow)"
                 />
@@ -942,14 +945,13 @@ export const StudioViewer: React.FC<StudioViewerProps> = ({
                   x={outerX}
                   y={c.labelY - 4}
                   textAnchor={c.side === 'left' ? 'start' : 'end'}
-                  fill={labelColor}
-                  stroke={renderMode === 'blueprint' ? '#f8fafc' : '#eef1f5'}
                   strokeWidth={3.5}
                   strokeLinejoin="round"
                   style={{
+                    fill: labelColor,
+                    stroke: labelHalo,
                     paintOrder: 'stroke fill',
-                    fontFamily:
-                      "'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                    fontFamily: 'var(--font-mono)',
                     fontSize: '10px',
                     fontWeight: 600,
                     letterSpacing: '0.05em',
@@ -974,11 +976,10 @@ export const StudioViewer: React.FC<StudioViewerProps> = ({
             display: 'flex',
             flexDirection: 'column',
             justifyContent: 'space-between',
-            fontFamily:
-              "'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+            fontFamily: 'var(--font-mono)',
           }}
         >
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#334155' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--foreground)' }}>
             <span>
               [ {projectionMode === 'orthographic' ? 'ORTHO' : 'PERSP'} · {cameraPreset.toUpperCase()} ]
             </span>
@@ -997,7 +998,7 @@ export const StudioViewer: React.FC<StudioViewerProps> = ({
             <div>
               <div
                 style={{
-                  color: '#3b6ef5',
+                  color: 'var(--primary)',
                   fontSize: 24,
                   fontWeight: 700,
                   lineHeight: 1.12,
@@ -1008,12 +1009,12 @@ export const StudioViewer: React.FC<StudioViewerProps> = ({
                 <br />
                 {blueprintCode}
               </div>
-              <div style={{ marginTop: 8, fontSize: 12, color: '#475569' }}>
+              <div style={{ marginTop: 8, fontSize: 12, color: 'var(--muted-foreground)' }}>
                 [ PARTS: {Object.keys(visibleParts).length} · SCALE 1:1 ]
               </div>
             </div>
 
-            <div style={{ fontSize: 12, color: '#475569' }}>
+            <div style={{ fontSize: 12, color: 'var(--muted-foreground)' }}>
               [ EXPLODE: {Math.round(explodePercent)}% ]
             </div>
           </div>

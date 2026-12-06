@@ -9,19 +9,24 @@
     "preview": "vite preview --host 127.0.0.1",
     "typecheck": "tsc --noEmit",
     "generate:glb": "tsx scripts/generate-glb.ts",
-    "verify:glb": "tsx scripts/verify-glb.ts"
+    "verify:glb": "tsx scripts/verify-glb.ts",
+    "ui:update": "node scripts/update-skytrack-ui.mjs"
   },
   "dependencies": {
+    "@phosphor-icons/react": "^2.1.10",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
+    "skytrack-ui": "file:vendor/skytrack-ui-0.1.6.tgz",
     "three": "^0.186.1"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^22.15.0",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.7",
     "@types/three": "^0.186.0",
     "@vitejs/plugin-react": "^6.1.1",
+    "tailwindcss": "^4.3.5",
     "tsx": "^4.19.4",
     "typescript": "~5.8.0",
     "vite": "^8.3.0"
