@@ -11,10 +11,22 @@ export interface ActuatorInvariantRecord {
   minHubRadius?: number
 }
 
+export interface ClevisInvariantRecord {
+  label?: string
+  standoff: number
+  minStandoff: number
+}
+
 export interface HydraulicStrutOptions {
   label?: string
   hubCenter?: THREE.Vector3
   minHubRadius?: number
+}
+
+export interface ClevisPedestalOptions {
+  label?: string
+  /** Half-thickness (meters) of the parent beam along the clevis standoff direction; enforces surface-proud clevises */
+  parentHalfHeight?: number
 }
 
 /**
@@ -150,7 +162,8 @@ export function addClevisPedestal(
   clevisPt: THREE.Vector3,
   clevisSpanAxis: 'x' | 'z',
   bodyRadius: number,
-  mat: THREE.Material
+  mat: THREE.Material,
+  options?: ClevisPedestalOptions
 ): void {
   const len = basePt.distanceTo(clevisPt)
   if (len < 1e-4) return
@@ -159,6 +172,63 @@ export function addClevisPedestal(
   const w = clevisSpanAxis === 'x' ? bodyRadius * 1.85 : bodyRadius * 1.75
   const d = clevisSpanAxis === 'x' ? bodyRadius * 1.75 : bodyRadius * 1.85
   addCleanArmorLink(parent, tracker, basePt, stopPt, w, d, mat, 0, Math.min(0.0018, bodyRadius * 0.4))
+
+  if (options?.parentHalfHeight !== undefined) {
+    const rec: ClevisInvariantRecord = {
+      label: options.label,
+      standoff: len,
+      minStandoff: options.parentHalfHeight + bodyRadius * 1.15,
+    }
+    const existing = (parent.userData.clevisChecks as ClevisInvariantRecord[] | undefined) ?? []
+    existing.push(rec)
+    parent.userData.clevisChecks = existing
+  }
+}
+
+/**
+ * Helper for bilaterally mirrored (`±X`) faceted armor shells (pauldrons, cheek cowls, grippers)
+ * that automatically flips `x * side` and reverses triangle winding when `side === -1` so normals never invert.
+ */
+export function createMirroredTriangleCollector(
+  tracker: ResourceTracker,
+  side: -1 | 1,
+  uvScale = 10
+): {
+  pushTri: (a: [number, number, number], b: [number, number, number], c: [number, number, number]) => void
+  pushQuad: (
+    a: [number, number, number],
+    b: [number, number, number],
+    c: [number, number, number],
+    d: [number, number, number]
+  ) => void
+  build: () => THREE.BufferGeometry
+} {
+  const verts: number[] = []
+  const uvs: number[] = []
+  const pushTri = (a: [number, number, number], b: [number, number, number], c: [number, number, number]) => {
+    const pts = side === 1 ? [a, b, c] : [a, c, b]
+    for (const p of pts) {
+      verts.push(p[0] * side, p[1], p[2])
+      uvs.push(p[2] * uvScale + 0.5, p[1] * uvScale + 0.5)
+    }
+  }
+  const pushQuad = (
+    a: [number, number, number],
+    b: [number, number, number],
+    c: [number, number, number],
+    d: [number, number, number]
+  ) => {
+    pushTri(a, b, c)
+    pushTri(a, c, d)
+  }
+  const build = () => {
+    const geom = new THREE.BufferGeometry()
+    geom.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3))
+    geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2))
+    geom.computeVertexNormals()
+    return tracker.g(geom)
+  }
+  return { pushTri, pushQuad, build }
 }
 
 /**

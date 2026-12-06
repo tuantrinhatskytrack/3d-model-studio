@@ -59,7 +59,7 @@ Evaluate ambiguity strictly across **4 High-Impact Axes**:
 ## Stage 3 — Plugin Code Generation
 
 1. Consult `src/core/types.ts` for the exact `ObjectDefinition` contract.
-2. Author `src/objects/<slug>.ts` using helpers from `../core/geometry.ts` and `../core/materials.ts`.
+2. Author `src/objects/<slug>.ts` using helpers from `../core/geometry.ts`, `../core/kinematics.ts` (for articulated links, sockets, clevises, hydraulic struts, and mirrored shells), and `../core/materials.ts`.
 3. Register the exported `ObjectDefinition` in `src/objects/registry.ts`.
 
 ## Stage 4 — Live Studio Preview & Customization
@@ -74,7 +74,7 @@ Start or reuse the Studio dev server (`npm run dev`) after recording Browser Pre
 Run all three deterministic checks before reporting completion (including across all modified variants):
 1. Typecheck: `npx tsc --noEmit`
 2. Headless GLB export: `node .agents/skills/threejs-glb-studio/scripts/export-glb.mjs --object <slug> --out public/<slug>.glb`
-3. Parametric Sweep & GLB verification: `node .agents/skills/threejs-glb-studio/scripts/verify-glb.mjs public/<slug>.glb --object <slug>` (verifies `minY = 0`, `connectivity`, GLB/PNG headers, plus parametric `min/default/max` slider sweep invariants and registered `actuatorChecks` clearance/stroke rules).
+3. Parametric Sweep & GLB verification: `node .agents/skills/threejs-glb-studio/scripts/verify-glb.mjs public/<slug>.glb --object <slug>` (verifies `minY = 0`, `connectivity`, GLB/PNG headers, English-only metadata hygiene, parametric `min/default/max` slider sweeps, `actuatorChecks` stroke/hub rules, and `clevisChecks` surface-proud standoff rules).
 
 ## Selective Reference Routing
 

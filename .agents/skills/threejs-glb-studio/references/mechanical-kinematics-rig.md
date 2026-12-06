@@ -31,7 +31,7 @@ Every hydraulic damper (`addCenteredHydraulicStrut`) must cross **exactly one** 
   ```text
   clevisNormalStandoff >= parentLinkHalfThickness + bodyRadius * 1.25
   ```
-  Use `addClevisPedestal(...)` so the slim pedestal stops cleanly at the clevis eye boss collar without enveloping the cylindrical pin.
+  Use `addClevisPedestal(..., { label, parentHalfHeight })` so the slim pedestal stops cleanly at the clevis eye boss collar without enveloping the cylindrical pin, and `verify-glb.mjs` enforces `standoff >= parentHalfHeight + bodyRadius * 1.15` automatically across all poses.
 - **Trim-Before-Hub Armor Links (`addCleanArmorLink`)**: Stop beveled armor links `3–6 mm` short of hinge centers (`trimEnds`) with width `<= jointHubWidth` so chamfered link corners never protrude as sharp wedges inside circular joint drums.
 - **Hip / Socket Clearances**: Space articulated limb housings outside pelvis/torso socket collars (`legOffset >= socketLength + chamferClearance`) and trim the inner face of thigh/arm hulls slightly distal to the pivot (`+2..6 mm`) so rotating `-25°..+45°` never intersects the socket collar rim.
 - **Seam-Free Multi-Tier Sleeves (`addMachinedSocketSleeve`)**: Prefer stepped solid `CylinderGeometry` (`>= 48` segments) + `TorusGeometry` collars over overlapping `HollowLatheGeometry` cylinders when coaxially mating turntable shafts, avoiding `phi=0` seams and Z-fighting.
@@ -40,7 +40,7 @@ Every hydraulic damper (`addCenteredHydraulicStrut`) must cross **exactly one** 
 
 ## 4. Bilateral Mirror Discipline & Rotating Waist Hierarchies
 
-- **Bilateral Mirror Geometry**: For sculpted asymmetric outer armor (pauldrons, cheek cowls, grippers), parameterize vertex coordinates by `s = side` (`x * s`) and flip triangle winding order when `s === -1` so normals point outward symmetrically without inverted shading. Align neutral paired shields straight along `Z` (`rotation = (0, 0, 0)`) coaxially with `shoulderBoss`, leaving explicit `>= 6 mm` rear/top clearance behind adjacent front manipulator joints.
+- **Bilateral Mirror Geometry**: For sculpted asymmetric outer armor (pauldrons, cheek cowls, grippers), use `createMirroredTriangleCollector(tracker, side)` from `../core/kinematics.ts` (parameterizes `x * side` and flips triangle winding when `side === -1` so normals never invert). Align neutral paired shields straight along `Z` (`rotation = (0, 0, 0)`) coaxially with `shoulderBoss`, leaving explicit `>= 6 mm` rear/top clearance behind adjacent front manipulator joints.
 - **Waist / Turret Pivots (`Waist Yaw`)**: Group all upper-body parts (`neck-swivel-ring`, torso, battery pack, head cowl, pauldrons, upper arms) inside a single `waistPivot` `THREE.Group` located at the swivel axis `(0, waistY, waistZ)`.
   - Mark every `PartSpec` inside `waistPivot` with `explodeSpace: 'world'` so `Exploded Assembly` keeps clean orthogonal/radial separation at any yaw angle.
 

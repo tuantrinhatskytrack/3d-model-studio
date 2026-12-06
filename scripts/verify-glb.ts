@@ -8,7 +8,7 @@ import { installNodeGltfPolyfills } from '../src/core/node-gltf-polyfills.ts'
 installNodeGltfPolyfills()
 
 import { createPrng } from '../src/core/geometry.ts'
-import type { ActuatorInvariantRecord } from '../src/core/kinematics.ts'
+import type { ActuatorInvariantRecord, ClevisInvariantRecord } from '../src/core/kinematics.ts'
 import { createMaterialSlotManager, createResourceTracker } from '../src/core/materials.ts'
 import { createStudioAssemblyController, traverseOwnMeshes } from '../src/core/technical-overlays.ts'
 import { getObjectDefinition } from '../src/objects/registry.ts'
@@ -113,14 +113,34 @@ function inspectRawGlbChunks(buf: Buffer): GlbHeaderInspection {
   return { json: jsonObj, binChunk, pngCount }
 }
 
+const FORBIDDEN_LABEL_RE = /\b(demo|sample|generic model|prototype|mock)\b/i
+const VIETNAMESE_DIACRITIC_RE = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i
+
+function assertCleanMetadataLabel(kind: string, id: string, label: string): void {
+  if (!label.trim()) {
+    throw new Error(`Empty ${kind} label for "${id}".`)
+  }
+  if (FORBIDDEN_LABEL_RE.test(label)) {
+    throw new Error(`Forbidden placeholder term in ${kind} label "${label}" (${id}).`)
+  }
+  if (VIETNAMESE_DIACRITIC_RE.test(label)) {
+    throw new Error(`Non-English studio metadata in ${kind} label "${label}" (${id}); use technical English only.`)
+  }
+}
+
 function verifyDefinitionPoses(objectId: string): {
   partCount: number
   detachedParts: string[]
   sweepCount: number
   actuatorCount: number
+  clevisCount: number
 } {
   const def = getObjectDefinition(objectId)
-  if (!def) return { partCount: 0, detachedParts: [], sweepCount: 0, actuatorCount: 0 }
+  if (!def) return { partCount: 0, detachedParts: [], sweepCount: 0, actuatorCount: 0, clevisCount: 0 }
+
+  assertCleanMetadataLabel('object', def.id, def.name)
+  for (const s of def.materialSlots) assertCleanMetadataLabel('materialSlot', s.id, s.label)
+  for (const p of def.params ?? []) assertCleanMetadataLabel('param', p.id, p.label)
 
   const baseParams: Record<string, number | boolean | string> = {}
   const sliders = (def.params ?? []).filter(p => p.type === 'slider')
@@ -151,6 +171,7 @@ function verifyDefinitionPoses(objectId: string): {
   let defaultPartCount = 0
   let defaultDetached: string[] = []
   let maxActuatorCount = 0
+  let maxClevisCount = 0
 
   try {
     for (const pose of poseConfigs) {
@@ -216,7 +237,25 @@ function verifyDefinitionPoses(objectId: string): {
 
         // Validate registered hydraulic actuator stroke & hub-clearance invariants
         let actuatorCount = 0
+        let clevisCount = 0
+        if (pose.tag === 'default') {
+          for (const part of ctrl.parts) {
+            assertCleanMetadataLabel('part', part.id, part.label)
+          }
+        }
         ctrl.root.traverse(node => {
+          const clevisChecks = node.userData.clevisChecks as ClevisInvariantRecord[] | undefined
+          if (clevisChecks) {
+            for (const rec of clevisChecks) {
+              clevisCount++
+              const name = rec.label ?? (node.name || 'clevis')
+              if (rec.standoff < rec.minStandoff - 1e-5) {
+                throw new Error(
+                  `Sunken clevis at "${pose.tag}" (${name}): standoff=${rec.standoff.toFixed(4)}m < minStandoff=${rec.minStandoff.toFixed(4)}m.`
+                )
+              }
+            }
+          }
           const checks = node.userData.actuatorChecks as ActuatorInvariantRecord[] | undefined
           if (!checks) return
           for (const rec of checks) {
@@ -241,6 +280,7 @@ function verifyDefinitionPoses(objectId: string): {
           }
         })
         maxActuatorCount = Math.max(maxActuatorCount, actuatorCount)
+        maxClevisCount = Math.max(maxClevisCount, clevisCount)
 
         if (pose.tag === 'default') {
           defaultPartCount = ctrl.parts.length
@@ -256,6 +296,7 @@ function verifyDefinitionPoses(objectId: string): {
       detachedParts: defaultDetached,
       sweepCount: poseConfigs.length,
       actuatorCount: maxActuatorCount,
+      clevisCount: maxClevisCount,
     }
   } finally {
     slotManager.dispose()
@@ -355,7 +396,7 @@ async function main() {
   const extensionsUsed = ((json.extensionsUsed as string[]) ?? []).join(',') || 'core-2.0'
 
   console.log(
-    `[verify-glb] PASS file=${path.basename(glbPath)} meshes=${meshCount} tris=${triangleCount} mats=${materialSet.size} pngTextures=${pngCount} lines=${lineCount} minY=${bounds.min.y.toFixed(5)}m envelopeMm=${dimsMm.join('x')} extensions=[${extensionsUsed}] connectivity=${conn.partCount > 0 ? `${conn.partCount}/${conn.partCount}-joined` : 'n/a'} sweeps=${conn.sweepCount} actuators=${conn.actuatorCount}`
+    `[verify-glb] PASS file=${path.basename(glbPath)} meshes=${meshCount} tris=${triangleCount} mats=${materialSet.size} pngTextures=${pngCount} lines=${lineCount} minY=${bounds.min.y.toFixed(5)}m envelopeMm=${dimsMm.join('x')} extensions=[${extensionsUsed}] connectivity=${conn.partCount > 0 ? `${conn.partCount}/${conn.partCount}-joined` : 'n/a'} sweeps=${conn.sweepCount} actuators=${conn.actuatorCount} clevises=${conn.clevisCount}`
   )
 }
 

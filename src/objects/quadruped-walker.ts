@@ -405,13 +405,19 @@ function buildLegAssembly(
   const femurOuterV1 = outerNormalYZ(femurDirV1)
   const cyl1LinkA = new THREE.Vector3().lerpVectors(upperHipPivot, kneePos, 0.28)
   const cyl1A = cyl1LinkA.clone().addScaledVector(femurOuterV1, -0.019)
-  addClevisPedestal(leg, tracker, cyl1LinkA, cyl1A, 'x', 0.0042, trussMat)
+  addClevisPedestal(leg, tracker, cyl1LinkA, cyl1A, 'x', 0.0042, trussMat, {
+    label: `${id}:cyl1-femur-clevis`,
+    parentHalfHeight: 0.014,
+  })
 
   const midDirV1 = new THREE.Vector3().subVectors(hockPos, kneePos).normalize()
   const midOuterV1 = outerNormalYZ(midDirV1)
   const cyl1LinkB = new THREE.Vector3().lerpVectors(kneePos, hockPos, 0.38)
   const cyl1B = cyl1LinkB.clone().addScaledVector(midOuterV1, -0.016)
-  addClevisPedestal(leg, tracker, cyl1LinkB, cyl1B, 'x', 0.0042, trussMat)
+  addClevisPedestal(leg, tracker, cyl1LinkB, cyl1B, 'x', 0.0042, trussMat, {
+    label: `${id}:cyl1-mid-clevis`,
+    parentHalfHeight: 0.011,
+  })
   addCenteredHydraulicStrut(leg, tracker, cyl1A, cyl1B, 0.0042, 'x', trussMat, metalMat, metalMat, 0.0305, 0.031, {
     label: `${id}:knee-actuator`,
     hubCenter: kneePos,
@@ -449,13 +455,19 @@ function buildLegAssembly(
   // Actuator 2 (Hock Joint): clevises strictly proud of midLink front (`16.5mm > 11mm`) & shin front (`16.5mm > 10mm`)
   const cyl2LinkA = new THREE.Vector3().lerpVectors(kneePos, hockPos, 0.38)
   const cyl2A = cyl2LinkA.clone().addScaledVector(midOuterV1, 0.0165)
-  addClevisPedestal(leg, tracker, cyl2LinkA, cyl2A, 'x', 0.0038, trussMat)
+  addClevisPedestal(leg, tracker, cyl2LinkA, cyl2A, 'x', 0.0038, trussMat, {
+    label: `${id}:cyl2-mid-clevis`,
+    parentHalfHeight: 0.011,
+  })
 
   const shinDirV1 = new THREE.Vector3().subVectors(anklePos, hockPos).normalize()
   const shinOuterV1 = outerNormalYZ(shinDirV1)
   const cyl2LinkB = new THREE.Vector3().lerpVectors(hockPos, anklePos, 0.48)
   const cyl2B = cyl2LinkB.clone().addScaledVector(shinOuterV1, 0.0165)
-  addClevisPedestal(leg, tracker, cyl2LinkB, cyl2B, 'x', 0.0038, trussMat)
+  addClevisPedestal(leg, tracker, cyl2LinkB, cyl2B, 'x', 0.0038, trussMat, {
+    label: `${id}:cyl2-shin-clevis`,
+    parentHalfHeight: isFront ? 0.009 : 0.01,
+  })
 
   addCenteredHydraulicStrut(leg, tracker, cyl2A, cyl2B, 0.0038, 'x', trussMat, metalMat, metalMat, 0.035, 0.036, {
     label: `${id}:hock-actuator`,

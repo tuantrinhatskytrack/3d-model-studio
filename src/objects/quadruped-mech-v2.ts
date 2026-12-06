@@ -382,7 +382,10 @@ function buildManipulatorArmAssembly(
   const upperNormalUnder = new THREE.Vector3(0, -upperArmDir.z, upperArmDir.y).normalize()
   const elbowCylLinkA = new THREE.Vector3().lerpVectors(shoulderPt, elbowPt, 0.22)
   const elbowCylA = elbowCylLinkA.clone().addScaledVector(upperNormalUnder, 0.0115)
-  addClevisPedestal(arm, tracker, elbowCylLinkA, elbowCylA, 'x', 0.0032, trussMat)
+  addClevisPedestal(arm, tracker, elbowCylLinkA, elbowCylA, 'x', 0.0032, trussMat, {
+    label: `${id}:elbow-clevis-upper`,
+    parentHalfHeight: 0.007,
+  })
 
   // Flush Elbow Hinge Hub (`width = 0.0155` aligned strictly with upper arm and forearm!)
   const elbowHubGeom = tracker.g(new THREE.CylinderGeometry(0.0092, 0.0092, 0.0155, 40))
@@ -412,7 +415,10 @@ function buildManipulatorArmAssembly(
   const forearmBackNormal = new THREE.Vector3(0, -forearmDir.z, forearmDir.y).normalize()
   const elbowCylLinkB = new THREE.Vector3().lerpVectors(elbowPt, wristPt, 0.28)
   const elbowCylB = elbowCylLinkB.clone().addScaledVector(forearmBackNormal, 0.013)
-  addClevisPedestal(arm, tracker, elbowCylLinkB, elbowCylB, 'x', 0.0032, trussMat)
+  addClevisPedestal(arm, tracker, elbowCylLinkB, elbowCylB, 'x', 0.0032, trussMat, {
+    label: `${id}:elbow-clevis-forearm`,
+    parentHalfHeight: 0.0085,
+  })
   addCenteredHydraulicStrut(arm, tracker, elbowCylA, elbowCylB, 0.0032, 'x', trussMat, metalMat, metalMat, 0.0295, 0.03, {
     label: `${id}:elbow-actuator`,
     hubCenter: elbowPt,
@@ -575,13 +581,19 @@ function buildRadialSpiderLeg(
     topFemurLinkAnchor.y + Math.cos(thighSlopeRad) * 0.0225,
     0
   )
-  addClevisPedestal(leg, tracker, topFemurLinkAnchor, topFemurClevis, 'z', 0.0046, trussMat)
+  addClevisPedestal(leg, tracker, topFemurLinkAnchor, topFemurClevis, 'z', 0.0046, trussMat, {
+    label: `${id}:cyl1-femur-clevis`,
+    parentHalfHeight: 0.017,
+  })
 
   const trussTopAnchor = new THREE.Vector3().lerpVectors(upperPivot, kneePeak, 0.56)
   const cyl1TrussClevis = trussTopAnchor.clone().add(
     new THREE.Vector3(-Math.sin(trussAngleRad) * 0.0185, Math.cos(trussAngleRad) * 0.0185, 0)
   )
-  addClevisPedestal(leg, tracker, trussTopAnchor, cyl1TrussClevis, 'z', 0.0046, trussMat)
+  addClevisPedestal(leg, tracker, trussTopAnchor, cyl1TrussClevis, 'z', 0.0046, trussMat, {
+    label: `${id}:cyl1-truss-clevis`,
+    parentHalfHeight: 0.013,
+  })
   addCenteredHydraulicStrut(leg, tracker, topFemurClevis, cyl1TrussClevis, 0.0046, 'z', trussMat, metalMat, metalMat, 0.036, 0.036, {
     label: `${id}:hip-knee-truss-actuator`,
     hubCenter: upperPivot,
@@ -651,13 +663,19 @@ function buildRadialSpiderLeg(
   const trussUnderNormal = new THREE.Vector3(trussDir.y, -trussDir.x, 0).normalize()
   const trussLinkPt = new THREE.Vector3().lerpVectors(upperPivot, kneePeak, 0.14)
   const cyl2A = trussLinkPt.clone().addScaledVector(trussUnderNormal, 0.018)
-  addClevisPedestal(leg, tracker, trussLinkPt, cyl2A, 'z', 0.004, trussMat)
+  addClevisPedestal(leg, tracker, trussLinkPt, cyl2A, 'z', 0.004, trussMat, {
+    label: `${id}:cyl2-truss-clevis`,
+    parentHalfHeight: 0.013,
+  })
 
   const shinDir = new THREE.Vector3().subVectors(ankleJoint, kneePeak).normalize()
   const shinBackNormal = new THREE.Vector3(-shinDir.y, shinDir.x, 0).normalize()
   const shinAttachPt = new THREE.Vector3().lerpVectors(shinTop, ankleJoint, 0.22)
   const cyl2EndPt = shinAttachPt.clone().addScaledVector(shinBackNormal, -0.014)
-  addClevisPedestal(leg, tracker, shinAttachPt, cyl2EndPt, 'z', 0.004, trussMat)
+  addClevisPedestal(leg, tracker, shinAttachPt, cyl2EndPt, 'z', 0.004, trussMat, {
+    label: `${id}:cyl2-shin-clevis`,
+    parentHalfHeight: 0.009,
+  })
   addCenteredHydraulicStrut(leg, tracker, cyl2A, cyl2EndPt, 0.004, 'z', trussMat, metalMat, metalMat, 0.032, 0.033, {
     label: `${id}:knee-shin-actuator`,
     hubCenter: kneePeak,
