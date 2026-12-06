@@ -167,6 +167,7 @@ function StudioApp() {
 
   const [explodePercent, setExplodePercent] = useState<number>(0)
   const [edgeDetailPercent, setEdgeDetailPercent] = useState<number>(50)
+  const [creasesPercent, setCreasesPercent] = useState<number>(50)
   const [dashedGuidesVisible, setDashedGuidesVisible] = useState<boolean>(true)
   const [calloutsVisible, setCalloutsVisible] = useState<boolean>(false)
   const [exportFormat, setExportFormat] = useState<ExportFormat>('glb')
@@ -243,6 +244,7 @@ function StudioApp() {
     saveObjectState(activeDef.id, fresh)
     setExplodePercent(0)
     setEdgeDetailPercent(50)
+    setCreasesPercent(50)
     setDashedGuidesVisible(true)
     setCalloutsVisible(false)
     setVisibleParts(prev => Object.fromEntries(Object.keys(prev).map(k => [k, true])))
@@ -355,6 +357,7 @@ function StudioApp() {
     onCameraAngleChange: setCameraAngle,
     explodePercent,
     edgeDetailPercent,
+    creasesPercent,
     dashedGuidesVisible,
     calloutsVisible,
     visibleParts,
@@ -420,6 +423,8 @@ function StudioApp() {
               onExplodePercentChange={setExplodePercent}
               edgeDetailPercent={edgeDetailPercent}
               onEdgeDetailPercentChange={setEdgeDetailPercent}
+              creasesPercent={creasesPercent}
+              onCreasesPercentChange={setCreasesPercent}
               dashedGuidesVisible={dashedGuidesVisible}
               onDashedGuidesVisibleChange={setDashedGuidesVisible}
               calloutsVisible={calloutsVisible}

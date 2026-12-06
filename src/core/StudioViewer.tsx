@@ -11,6 +11,7 @@ import { downloadAssemblyAsGlb } from './export-glb.ts'
 import { createPrng } from './geometry.ts'
 import { createMaterialSlotManager, createResourceTracker, type MaterialSlotManager } from './materials.ts'
 import {
+  computeContourStrokeWidthPx,
   createStudioAssemblyController,
   isStudioHelper,
   type StudioAssemblyController,
@@ -39,6 +40,7 @@ export interface StudioViewerProps {
   onCameraAngleChange?: (angles: CameraAngles) => void
   explodePercent: number
   edgeDetailPercent?: number
+  creasesPercent?: number
   dashedGuidesVisible: boolean
   calloutsVisible: boolean
   visibleParts: Record<string, boolean>
@@ -75,6 +77,7 @@ export const StudioViewer: React.FC<StudioViewerProps> = ({
   onCameraAngleChange,
   explodePercent,
   edgeDetailPercent = 50,
+  creasesPercent = 50,
   dashedGuidesVisible,
   calloutsVisible,
   visibleParts,
@@ -98,6 +101,8 @@ export const StudioViewer: React.FC<StudioViewerProps> = ({
   explodePercentRef.current = explodePercent
   const edgeDetailPercentRef = useRef(edgeDetailPercent)
   edgeDetailPercentRef.current = edgeDetailPercent
+  const creasesPercentRef = useRef(creasesPercent)
+  creasesPercentRef.current = creasesPercent
   const renderModeRef = useRef(renderMode)
   renderModeRef.current = renderMode
   const projectionModeRef = useRef(projectionMode)
@@ -522,10 +527,10 @@ export const StudioViewer: React.FC<StudioViewerProps> = ({
       renderer.clear()
       renderer.render(scene, rt.activeCam)
 
-      // 3. Composite uniform-weight solid Normal+Depth silhouette & seam contours on top
+      // 3. Composite CAD outer Normal+Depth silhouette & seam contours on top (driven strictly by Edge detail)
       const dt = THREE.MathUtils.clamp(edgeDetailPercentRef.current, 0, 100) / 100
       const dpr = renderer.getPixelRatio()
-      const uniformStrokeCssPx = THREE.MathUtils.lerp(1.05, 1.45, dt)
+      const contourStrokeCssPx = computeContourStrokeWidthPx(edgeDetailPercentRef.current)
       contourMat.uniforms.uResolution.value.set(renderer.domElement.width, renderer.domElement.height)
       contourMat.uniforms.uColor.value.set(mode === 'blueprint' ? '#2563eb' : '#111827')
       contourMat.uniforms.uNear.value = rt.activeCam.near
@@ -533,9 +538,9 @@ export const StudioViewer: React.FC<StudioViewerProps> = ({
       contourMat.uniforms.uIsOrtho.value =
         (rt.activeCam as THREE.PerspectiveCamera).isPerspectiveCamera ? 0.0 : 1.0
       contourMat.uniforms.uBoundRadius.value = ctrl.boundRadius
-      contourMat.uniforms.uDepthThresh.value = THREE.MathUtils.lerp(1.25, 0.72, dt)
-      contourMat.uniforms.uNormalThresh.value = THREE.MathUtils.lerp(0.38, 0.1, dt)
-      contourMat.uniforms.uStepPx.value = Math.max(1.0, dpr * uniformStrokeCssPx)
+      contourMat.uniforms.uDepthThresh.value = THREE.MathUtils.lerp(1.65, 0.65, dt)
+      contourMat.uniforms.uNormalThresh.value = THREE.MathUtils.lerp(0.55, 0.1, dt)
+      contourMat.uniforms.uStepPx.value = Math.max(1.0, dpr * contourStrokeCssPx)
 
       try {
         renderer.autoClear = false
@@ -656,6 +661,7 @@ export const StudioViewer: React.FC<StudioViewerProps> = ({
     ctrl.setDashedGuidesVisible(dashedGuidesVisible)
     ctrl.setExplodeFactor(explodePercent / 100)
     ctrl.setEdgeDetail(edgeDetailPercent)
+    ctrl.setCreases(creasesPercent)
     ctrl.setRenderMode(renderMode)
 
     rt.scene.add(ctrl.root)
@@ -730,6 +736,7 @@ export const StudioViewer: React.FC<StudioViewerProps> = ({
           cameraPresetLabel: cameraPresetRef.current,
           explodePercent: explodePercentRef.current,
           edgeDetailPercent: edgeDetailPercentRef.current,
+          creasesPercent: creasesPercentRef.current,
           dashedGuidesVisible: dashedGuidesVisibleRef.current,
           calloutsVisible: calloutsVisibleRef.current,
           callouts: activeCallouts,
@@ -849,6 +856,10 @@ export const StudioViewer: React.FC<StudioViewerProps> = ({
   useEffect(() => {
     controllerRef.current?.setEdgeDetail(edgeDetailPercent)
   }, [edgeDetailPercent])
+
+  useEffect(() => {
+    controllerRef.current?.setCreases(creasesPercent)
+  }, [creasesPercent])
 
   useEffect(() => {
     controllerRef.current?.setDashedGuidesVisible(dashedGuidesVisible)

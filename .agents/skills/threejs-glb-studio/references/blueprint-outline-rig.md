@@ -10,7 +10,7 @@ Read during **Stage 3–4** when configuring `PartSpec` fields (`explodeOffset`,
    - Uses `RoomEnvironment` PMREM (`intensity: 1.15`), `ACESFilmicToneMapping` (`exposure: 1.2`), soft `ShadowMaterial` ground disc + subtle `GridHelper`, and `PerspectiveCamera` by default.
 2. **Technical Outline** (CAD Ink Illustration):
    - Auto-engages **Isometric `OrthographicCamera`** (user-toggleable back to Perspective), hides 3D `ground`/`grid`, disables ACES tone-mapping (`NoToneMapping`), and shows a soft off-white radial studio vignette behind the canvas.
-   - Solid surfaces render with a 2-band neutral cel/clay shader (`#f8fafc` lit / `#cbd5e1` shaded, `polygonOffset(1.5, 2.5)`), overlaid with `LineSegments2` crisp black creases (`#111827`, `1.25px`) and a welded smooth-normal clip-space `BackSide` silhouette (`2.1px`).
+   - Solid surfaces render with a 2-band neutral cel/clay shader (`#f8fafc` lit / `#cbd5e1` shaded, `polygonOffset(1.5, 2.5)`), overlaid with `LineSegments2` fine CAD creases (`#111827`, `0.95–1.15px`, driven by **`Creases`** `0..100%` where `0% = Off` and `1..100% = 44°..14°`) and a heavier screen-space Normal+Depth outer/seam contour (`1.35–1.85px`, driven independently by **`Edge detail`** `0..100%`).
 3. **Technical Blueprint** (Drafting Hidden-Line Removal):
    - Auto-engages **Isometric `OrthographicCamera`**, hides 3D `ground`/`grid`, and displays a drafting dot-grid sheet + live monospace corner HUD telemetry (`[ ORTHO ISO ]`, `[ SCALE 1:1 ]`, `[ UNITS: MM ]`, `[ EXPLODE: XX% ]`) and `BLUEPRINT / <CODE>`.
    - Solid surfaces use unlit paper-white `MeshBasicMaterial` (`#f8fafc`, `toneMapped: false`, `depthWrite: true`, `polygonOffset(1.5, 2.5)`, `renderOrder: 0`) so front geometry cleanly occludes rear lines and backdrop dots, paired with cobalt blue (`#2563eb`) `LineSegments2` creases (`renderOrder: 1`) and heavier outer silhouettes (`#1d4ed8`).
@@ -29,7 +29,7 @@ Set `part.technicalRole` on any non-standard solid part:
 | `'exclude'` | Hidden | Hidden | Hidden | Pure PBR glow planes or helper geometry not meant for technical drawings |
 
 - Set `allowOutlineHull: false` on open single-sided surfaces (thin fabric canopies, paper sheets) that lack closed manifold volume.
-- Override `edgeThresholdDeg` (default `24`) per part when shallow chamfers need creases (`14°–18°`) or low-poly organic meshes need quieter interiors (`32°–40°`).
+- Override `edgeThresholdDeg` (default `24`) per part when shallow chamfers need creases (`14°–18°`) or low-poly organic meshes need quieter interiors (`32°–40°`); the **`Creases`** slider (`Outline` / `Blueprint` modes) scales interior creases independently of **`Edge detail`** contours and turns interior creases completely `Off` at `0%` (pure silhouette mode).
 
 ---
 

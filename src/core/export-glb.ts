@@ -1,7 +1,11 @@
 import * as THREE from 'three'
 import { GLTFExporter } from 'three/examples/jsm/exporters/GLTFExporter.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { isStudioHelper, type StudioAssemblyController } from './technical-overlays.ts'
+import {
+  computeCreaseThresholdDeg,
+  isStudioHelper,
+  type StudioAssemblyController,
+} from './technical-overlays.ts'
 import type { ExportGlbOptions } from './types.ts'
 
 function deinstanceMeshToMerged(instMesh: THREE.InstancedMesh): THREE.Mesh {
@@ -71,8 +75,9 @@ export function buildCleanExportScene(
   const partMapByObj = new Map(controller.parts.map(p => [p.object3D, p]))
 
   // Unlit material (`isMeshBasicMaterial === true`) triggers `KHR_materials_unlit` in GLTFExporter
+  const creasesPercent = controller.getCreases()
   let bakedEdgeMat: THREE.MeshBasicMaterial | null = null
-  if (options.bakeEdgeLines) {
+  if (options.bakeEdgeLines && creasesPercent > 0) {
     bakedEdgeMat = new THREE.MeshBasicMaterial({
       name: 'baked-cad-edges',
       color: '#1e293b',
@@ -89,7 +94,9 @@ export function buildCleanExportScene(
     const hiddenOnlyByTechMode = (src as THREE.Mesh).isMesh && techExcludedMeshes.has(src as THREE.Mesh)
     if (!src.visible && !hiddenOnlyByTechMode) return null
 
-    const threshold = ownedPart?.edgeThresholdDeg ?? activeThresholdDeg
+    const threshold = ownedPart
+      ? computeCreaseThresholdDeg(creasesPercent, ownedPart.edgeThresholdDeg ?? 24)
+      : activeThresholdDeg
 
     let dst: THREE.Object3D
     if ((src as THREE.InstancedMesh).isInstancedMesh && !options.preserveGpuInstancing) {
@@ -158,8 +165,9 @@ export function buildCleanExportScene(
   exportRoot.quaternion.copy(controller.root.quaternion)
   exportRoot.scale.copy(controller.root.scale)
 
+  const rootCreaseThreshold = computeCreaseThresholdDeg(creasesPercent, 24)
   for (let i = 0; i < controller.root.children.length; i++) {
-    const child = cloneCleanNode(controller.root.children[i], 24)
+    const child = cloneCleanNode(controller.root.children[i], rootCreaseThreshold)
     if (child) exportRoot.add(child)
   }
 

@@ -138,7 +138,7 @@ export function LabeledSlider ({
             </SliderTrack>
           </SliderControl>
         </Slider>
-        <span className='text-xs font-semibold tabular-nums min-w-15 text-left'>
+        <span className='text-xs font-semibold tabular-nums min-w-16 shrink-0 whitespace-nowrap text-left'>
           {formatValue ? formatValue(value) : value}
         </span>
       </div>

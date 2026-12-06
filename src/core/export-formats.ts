@@ -1,7 +1,9 @@
 import * as THREE from 'three'
 import { serializeAssemblyToGlbBuffer } from './export-glb.ts'
 import {
-  computeEdgeThresholdDeg,
+  computeContourStrokeWidthPx,
+  computeCreaseStrokeWidthPx,
+  computeCreaseThresholdDeg,
   isStudioHelper,
   type StudioAssemblyController,
 } from './technical-overlays.ts'
@@ -31,6 +33,7 @@ export interface ExportCaptureContext {
   cameraPresetLabel: string
   explodePercent: number
   edgeDetailPercent: number
+  creasesPercent: number
   dashedGuidesVisible: boolean
   calloutsVisible: boolean
   callouts: ProjectedCallout[]
@@ -763,6 +766,7 @@ export function downloadViewportAsSvg(
     projectionMode,
     explodePercent,
     edgeDetailPercent,
+    creasesPercent,
     dashedGuidesVisible,
     calloutsVisible,
     callouts,
@@ -920,8 +924,10 @@ export function downloadViewportAsSvg(
 
   // Tight world-space linear depth tolerance + subpixel cross max-depth test:
   // keeps outer silhouettes & overlapping foreground seams 100% unbroken while culling buried inner seams (ear slats, torso center seam).
+  const dt = THREE.MathUtils.clamp(edgeDetailPercent, 0, 100) / 100
   const creaseBias = Math.max(0.0011, controller.boundRadius * 0.0044)
-  const silExtraBias = Math.max(0.0008, controller.boundRadius * 0.0035)
+  const silExtraBias = Math.max(0.0006, controller.boundRadius * THREE.MathUtils.lerp(0.0022, 0.005, dt))
+  const silWeldDeg = THREE.MathUtils.lerp(42, 26, dt)
   const sampleRadiusPx = Math.max(0.7, 0.58 * depthScale)
 
   const readDistAt = (px: number, py: number): number => {
@@ -1089,7 +1095,7 @@ export function downloadViewportAsSvg(
 
     const own = partMapByObj.get(obj)
     const nextThresh = own
-      ? computeEdgeThresholdDeg(edgeDetailPercent, own.edgeThresholdDeg ?? 24)
+      ? computeCreaseThresholdDeg(creasesPercent, own.edgeThresholdDeg ?? 24)
       : thresholdDeg
     const nextRole = own?.technicalRole ?? role
     const nextAllowHull = own ? own.allowOutlineHull !== false : allowHull
@@ -1103,35 +1109,37 @@ export function downloadViewportAsSvg(
 
     const mesh = obj as THREE.Mesh
     if (mesh.isMesh && mesh.geometry) {
-      const edgesGeom = new THREE.EdgesGeometry(mesh.geometry, nextThresh)
-      const posAttr = edgesGeom.getAttribute('position') as THREE.BufferAttribute | undefined
       const inst = obj as THREE.InstancedMesh
+      if (creasesPercent > 0) {
+        const edgesGeom = new THREE.EdgesGeometry(mesh.geometry, nextThresh)
+        const posAttr = edgesGeom.getAttribute('position') as THREE.BufferAttribute | undefined
 
-      if (posAttr && posAttr.count >= 2) {
-        if (inst.isInstancedMesh) {
-          for (let k = 0; k < inst.count; k++) {
-            inst.getMatrixAt(k, instMat)
-            worldMat.multiplyMatrices(inst.matrixWorld, instMat)
+        if (posAttr && posAttr.count >= 2) {
+          if (inst.isInstancedMesh) {
+            for (let k = 0; k < inst.count; k++) {
+              inst.getMatrixAt(k, instMat)
+              worldMat.multiplyMatrices(inst.matrixWorld, instMat)
+              emitVisibleEdgeArray(
+                posAttr.array as Float32Array,
+                posAttr.count,
+                worldMat,
+                nextGroup.creasePaths
+              )
+            }
+          } else {
             emitVisibleEdgeArray(
               posAttr.array as Float32Array,
               posAttr.count,
-              worldMat,
+              mesh.matrixWorld,
               nextGroup.creasePaths
             )
           }
-        } else {
-          emitVisibleEdgeArray(
-            posAttr.array as Float32Array,
-            posAttr.count,
-            mesh.matrixWorld,
-            nextGroup.creasePaths
-          )
         }
+        edgesGeom.dispose()
       }
-      edgesGeom.dispose()
 
       if (nextAllowHull && nextRole !== 'wireframe-detail') {
-        const silCache = buildSmoothSilhouetteCache(mesh.geometry, nextThresh)
+        const silCache = buildSmoothSilhouetteCache(mesh.geometry, silWeldDeg)
         if (silCache) {
           if (inst.isInstancedMesh) {
             for (let k = 0; k < inst.count; k++) {
@@ -1183,21 +1191,19 @@ export function downloadViewportAsSvg(
   partSvgGroups.push(currentGroup)
   walkParts(
     controller.root,
-    computeEdgeThresholdDeg(edgeDetailPercent, 24),
+    computeCreaseThresholdDeg(creasesPercent, 24),
     'solid',
     currentGroup,
     true
   )
 
-  // 3. Assemble clean, Figma-compatible SVG document matching Studio backdrop, cel shading & uniform vector strokes
+  // 3. Assemble clean, Figma-compatible SVG document matching Studio backdrop, cel shading & CAD stroke hierarchy
   const isBlueprint = renderMode === 'blueprint'
   const isOutline = renderMode === 'outline'
-  const dt = THREE.MathUtils.clamp(edgeDetailPercent, 0, 100) / 100
-  const uniformStrokeSvg = THREE.MathUtils.lerp(1.05, 1.45, dt).toFixed(2)
   const strokeColor = isBlueprint ? '#2563eb' : '#111827'
   const silhouetteColor = strokeColor
-  const creaseWidthSvg = uniformStrokeSvg
-  const contourWidthSvg = uniformStrokeSvg
+  const creaseWidthSvg = computeCreaseStrokeWidthPx(creasesPercent).toFixed(2)
+  const contourWidthSvg = computeContourStrokeWidthPx(edgeDetailPercent).toFixed(2)
   const guideColor = isBlueprint ? '#3b82f6' : '#475569'
 
   const defsBlock = isBlueprint

@@ -19,17 +19,32 @@ export function markStudioHelper<T extends THREE.Object3D>(obj: T): T {
 }
 
 /**
- * Maps UI `Edge Detail` slider (0..100%) to `EdgesGeometry` crease threshold in degrees.
- * Stays cleanly above smooth curve/cylinder tessellation (6.4°-11.25°):
- * 0% -> 38° (minimal blocks), 50% -> 22° (balanced CAD), 100% -> 15° (chamfers & fine bevels).
+ * Maps UI `Creases` slider (`1..100%`) to `EdgesGeometry` crease threshold in degrees (`0%` = Off).
+ * Stays cleanly above smooth `radialSegments >= 28` cylinder tessellation (`12.86°`):
+ * `1%` -> `44°` (major corners), `50%` -> `22°` (balanced CAD), `100%` -> `14°` (fine chamfers & bevels).
  */
-export function computeEdgeThresholdDeg(edgeDetailPercent: number, partBaseDeg = 24): number {
-  const t = THREE.MathUtils.clamp(edgeDetailPercent, 0, 100) / 100
+export function computeCreaseThresholdDeg(creasesPercent: number, partBaseDeg = 24): number {
+  if (creasesPercent <= 0) return 90
+  const t = THREE.MathUtils.clamp(creasesPercent, 0, 100) / 100
   const globalDeg =
     t <= 0.5
-      ? THREE.MathUtils.lerp(38, 22, t / 0.5)
-      : THREE.MathUtils.lerp(22, 15, (t - 0.5) / 0.5)
+      ? THREE.MathUtils.lerp(44, 22, t / 0.5)
+      : THREE.MathUtils.lerp(22, 14, (t - 0.5) / 0.5)
   return partBaseDeg < 24 ? Math.min(globalDeg, Math.max(12, (partBaseDeg / 24) * globalDeg)) : globalDeg
+}
+
+export const computeEdgeThresholdDeg = computeCreaseThresholdDeg
+
+/** Fine inner CAD stroke width (`px`) for interior `Creases`. */
+export function computeCreaseStrokeWidthPx(creasesPercent: number): number {
+  const ct = THREE.MathUtils.clamp(creasesPercent, 0, 100) / 100
+  return THREE.MathUtils.lerp(0.95, 1.15, ct)
+}
+
+/** Heavier outer CAD stroke width (`px`) for screen-space & SVG silhouettes/contours (`Edge detail`). */
+export function computeContourStrokeWidthPx(edgeDetailPercent: number): number {
+  const dt = THREE.MathUtils.clamp(edgeDetailPercent, 0, 100) / 100
+  return THREE.MathUtils.lerp(1.35, 1.85, dt)
 }
 
 export function isStudioHelper(obj: THREE.Object3D): boolean {
@@ -269,6 +284,8 @@ export interface StudioAssemblyController {
   setRenderMode: (mode: StudioRenderMode) => void
   setEdgeDetail: (percent: number) => void
   getEdgeDetail: () => number
+  setCreases: (percent: number) => void
+  getCreases: () => number
   setExplodeFactor: (factor01: number) => void
   setDashedGuidesVisible: (visible: boolean) => void
   setPartVisibility: (visibleMap: Record<string, boolean>) => void
@@ -396,12 +413,13 @@ export function createStudioAssemblyController(
   }
 
   let currentEdgeDetail = 50
+  let currentCreases = 50
 
   // 2. Attach EdgesGeometry (LineSegments2) per mesh; screen-space Normal+Depth pass handles crisp silhouettes without blobbing small parts
   for (const part of parts) {
     const role: TechnicalRole = part.technicalRole ?? 'solid'
     const baseThresholdDeg = part.edgeThresholdDeg ?? 24
-    const thresholdDeg = computeEdgeThresholdDeg(currentEdgeDetail, baseThresholdDeg)
+    const thresholdDeg = computeCreaseThresholdDeg(currentCreases, baseThresholdDeg)
     const wantHull = false
 
     traverseOwnMeshes(part.object3D, partRootSet, mesh => {
@@ -552,16 +570,15 @@ export function createStudioAssemblyController(
 
   const applyModeMaterials = () => {
     techExcludedMeshes.clear()
-    const dt = THREE.MathUtils.clamp(currentEdgeDetail, 0, 100) / 100
-    const uniformWidth = THREE.MathUtils.lerp(1.05, 1.45, dt)
+    const creaseWidth = computeCreaseStrokeWidthPx(currentCreases)
 
     if (currentMode === 'outline') {
       creaseLineMat.color.set('#111827')
-      creaseLineMat.linewidth = uniformWidth
+      creaseLineMat.linewidth = creaseWidth
       dashMat.color.set('#334155')
     } else if (currentMode === 'blueprint') {
       creaseLineMat.color.set('#2563eb')
-      creaseLineMat.linewidth = uniformWidth
+      creaseLineMat.linewidth = creaseWidth
       dashMat.color.set('#3b82f6')
     } else {
       dashMat.color.set('#64748b')
@@ -599,7 +616,7 @@ export function createStudioAssemblyController(
           item.mesh.material = currentMode === 'outline' ? celMat : blueprintHlrMat
         }
         if (item.edgeOverlay) {
-          item.edgeOverlay.visible = !item.edgeOverlay.userData.__emptyEdges
+          item.edgeOverlay.visible = currentCreases > 0 && !item.edgeOverlay.userData.__emptyEdges
         }
         if (item.hullOverlay) item.hullOverlay.visible = true
       }
@@ -618,28 +635,37 @@ export function createStudioAssemblyController(
       applyModeMaterials()
     },
     setEdgeDetail: percent => {
+      currentEdgeDetail = THREE.MathUtils.clamp(Math.round(percent), 0, 100)
+    },
+    getEdgeDetail: () => currentEdgeDetail,
+    setCreases: percent => {
       const clamped = THREE.MathUtils.clamp(Math.round(percent), 0, 100)
-      if (clamped === currentEdgeDetail) return
-      currentEdgeDetail = clamped
-      for (const item of managedMeshes) {
-        if (!item.edgeOverlay) continue
-        const effDeg = computeEdgeThresholdDeg(currentEdgeDetail, item.baseThresholdDeg)
-        const edgePositions = extractEdgePositions(item.mesh, effDeg)
-        const prevGeom = item.edgeOverlay.geometry
-        const nextGeom = new LineSegmentsGeometry()
-        if (edgePositions && edgePositions.length >= 6) {
-          nextGeom.setPositions(edgePositions)
-          item.edgeOverlay.userData.__emptyEdges = false
-        } else {
-          nextGeom.setPositions(new Float32Array(6))
-          item.edgeOverlay.userData.__emptyEdges = true
+      if (clamped === currentCreases) return
+      const prevCreases = currentCreases
+      currentCreases = clamped
+      if (currentCreases > 0) {
+        for (const item of managedMeshes) {
+          if (!item.edgeOverlay) continue
+          const effDeg = computeCreaseThresholdDeg(currentCreases, item.baseThresholdDeg)
+          const edgePositions = extractEdgePositions(item.mesh, effDeg)
+          const prevGeom = item.edgeOverlay.geometry
+          const nextGeom = new LineSegmentsGeometry()
+          if (edgePositions && edgePositions.length >= 6) {
+            nextGeom.setPositions(edgePositions)
+            item.edgeOverlay.userData.__emptyEdges = false
+          } else {
+            nextGeom.setPositions(new Float32Array(6))
+            item.edgeOverlay.userData.__emptyEdges = true
+          }
+          item.edgeOverlay.geometry = nextGeom
+          prevGeom.dispose()
         }
-        item.edgeOverlay.geometry = nextGeom
-        prevGeom.dispose()
+      } else if (prevCreases > 0) {
+        // Pure O(1) toggle when switching Creases to 0% (Off)
       }
       applyModeMaterials()
     },
-    getEdgeDetail: () => currentEdgeDetail,
+    getCreases: () => currentCreases,
     setExplodeFactor: factor01 => {
       currentExplode = THREE.MathUtils.clamp(factor01, 0, 1)
       // Reset to rest positions first so world-space conversions stay deterministic

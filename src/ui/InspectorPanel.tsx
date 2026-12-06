@@ -14,7 +14,7 @@ import {
 import { Separator } from 'skytrack-ui/separator'
 import { Switch, SwitchThumb } from 'skytrack-ui/switch'
 import { Tabs, TabsList, TabsPanel, TabsTab } from 'skytrack-ui/tabs'
-import { computeEdgeThresholdDeg } from '../core/technical-overlays.ts'
+import { computeCreaseThresholdDeg } from '../core/technical-overlays.ts'
 import type {
   CameraAngles,
   MaterialSlotOverride,
@@ -37,6 +37,8 @@ interface InspectorPanelProps {
   onExplodePercentChange: (value: number) => void
   edgeDetailPercent: number
   onEdgeDetailPercentChange: (value: number) => void
+  creasesPercent: number
+  onCreasesPercentChange: (value: number) => void
   dashedGuidesVisible: boolean
   onDashedGuidesVisibleChange: (value: boolean) => void
   calloutsVisible: boolean
@@ -80,6 +82,8 @@ export function InspectorPanel({
   onExplodePercentChange,
   edgeDetailPercent,
   onEdgeDetailPercentChange,
+  creasesPercent,
+  onCreasesPercentChange,
   dashedGuidesVisible,
   onDashedGuidesVisibleChange,
   calloutsVisible,
@@ -115,16 +119,33 @@ export function InspectorPanel({
           ariaLabel="Exploded assembly percent"
         />
 
-        <LabeledSlider
-          label="Edge detail & Creases"
-          value={edgeDetailPercent}
-          min={0}
-          max={100}
-          step={1}
-          onChange={onEdgeDetailPercentChange}
-          formatValue={(next) => `${next}% · ${Math.round(computeEdgeThresholdDeg(next))}°`}
-          ariaLabel="Edge detail percent"
-        />
+        {renderMode !== 'pbr' ? (
+          <>
+            <LabeledSlider
+              label="Edge detail"
+              value={edgeDetailPercent}
+              min={0}
+              max={100}
+              step={1}
+              onChange={onEdgeDetailPercentChange}
+              formatValue={(next) => `${next}%`}
+              ariaLabel="Edge detail percent"
+            />
+
+            <LabeledSlider
+              label="Creases"
+              value={creasesPercent}
+              min={0}
+              max={100}
+              step={1}
+              onChange={onCreasesPercentChange}
+              formatValue={(next) =>
+                next <= 0 ? 'Off' : `${next}% · ${Math.round(computeCreaseThresholdDeg(next))}°`
+              }
+              ariaLabel="Creases percent"
+            />
+          </>
+        ) : null}
 
         <div className="grid grid-cols-2 gap-2">
           <FieldRoot orientation="horizontal" className="flex-row items-center gap-2">
