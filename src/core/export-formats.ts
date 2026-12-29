@@ -295,7 +295,7 @@ interface SmoothSilhouetteCache {
   normals: Float32Array
 }
 
-function buildSmoothSilhouetteCache(
+export function buildSmoothSilhouetteCache(
   geometry: THREE.BufferGeometry,
   weldDeg: number
 ): SmoothSilhouetteCache | null {
@@ -418,7 +418,7 @@ function buildSmoothSilhouetteCache(
  * of `dot(viewDir, smoothVertexNormal) = 0` across every triangle so curved shells (head,
  * torso, cylinders, toruses, fillets) export unbroken vector curves matching WebGL silhouettes.
  */
-function extractSmoothSilhouetteEdges(
+export function extractSmoothSilhouetteEdges(
   cache: SmoothSilhouetteCache,
   worldTransform: THREE.Matrix4,
   cam: THREE.PerspectiveCamera | THREE.OrthographicCamera,

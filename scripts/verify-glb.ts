@@ -128,13 +128,13 @@ function assertCleanMetadataLabel(kind: string, id: string, label: string): void
   }
 }
 
-function verifyDefinitionPoses(objectId: string): {
+async function verifyDefinitionPoses(objectId: string): Promise<{
   partCount: number
   detachedParts: string[]
   sweepCount: number
   actuatorCount: number
   clevisCount: number
-} {
+}> {
   const def = getObjectDefinition(objectId)
   if (!def) return { partCount: 0, detachedParts: [], sweepCount: 0, actuatorCount: 0, clevisCount: 0 }
 
@@ -176,12 +176,13 @@ function verifyDefinitionPoses(objectId: string): {
   try {
     for (const pose of poseConfigs) {
       const objectTracker = createResourceTracker()
-      const buildResult = def.build({
+      const buildCtx = {
         params: pose.params,
         tracker: objectTracker,
-        mat: slotId => slotManager.get(slotId),
-        prng: seed => createPrng(seed ?? 1),
-      })
+        mat: (slotId: string) => slotManager.get(slotId),
+        prng: (seed?: number) => createPrng(seed ?? 1),
+      }
+      const buildResult = def.buildAsync ? await def.buildAsync(buildCtx) : def.build(buildCtx)
       const ctrl = createStudioAssemblyController(buildResult, slotManager, objectTracker)
 
       try {
@@ -381,7 +382,7 @@ async function main() {
   }
 
   const inferredId = explicitObjectId ?? path.basename(glbPath, '.glb')
-  const conn = verifyDefinitionPoses(inferredId)
+  const conn = await verifyDefinitionPoses(inferredId)
   if (conn.detachedParts.length > 0) {
     throw new Error(
       `Assembled connectivity check failed for "${inferredId}": floating/detached parts [${conn.detachedParts.join(', ')}].`

@@ -68,6 +68,14 @@ export function FinishesTab ({
         Copy Overrides JSON
       </Button>
 
+      {definition.materialSlots.length === 0 ? (
+        <Card size='sm'>
+          <CardContent className='text-xs text-muted-foreground'>
+            Materials are preserved directly from the imported GLB asset.
+          </CardContent>
+        </Card>
+      ) : null}
+
       {definition.materialSlots.map(slot => {
         const effective = resolveEffectiveSlot(slot, slotOverrides[slot.id])
         return (

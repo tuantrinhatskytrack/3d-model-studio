@@ -5,7 +5,7 @@ import {
 } from '../core/geometry.ts'
 import type { ObjectDefinition, PartSpec, ResourceTracker } from '../core/types.ts'
 
-type MapMeshStyle = 'wireframe-mesh' | 'stepped-contours' | 'faceted-trimesh'
+export type MapMeshStyle = 'wireframe-mesh' | 'stepped-contours' | 'faceted-trimesh'
 
 interface PolyLoop {
   pts: Array<[number, number]>
@@ -96,7 +96,7 @@ function simplifyClosedLoopRdp(pts: Array<[number, number]>, eps: number): Array
   return [...first, ...second]
 }
 
-function extractContourShapesFromGrid(
+export function extractContourShapesFromGrid(
   values: Float32Array,
   gridSize: number,
   halfExtent: number,
@@ -217,7 +217,7 @@ function extractContourShapesFromGrid(
  * Rich multi-feature survey terrain heightfield (meters) with pronounced peaks, ridges,
  * sunken canyon/fjord basin, saddle knoll, and terraced amphitheater relief (referencing topo-diorama).
  */
-function sampleSurveyTerrainY(x: number, z: number, half: number, reliefScale: number): number {
+export function sampleSurveyTerrainY(x: number, z: number, half: number, reliefScale: number): number {
   const u = x / half // [-1, 1]
   const v = z / half // [-1, 1]
 
@@ -266,14 +266,16 @@ function sampleSurveyTerrainY(x: number, z: number, half: number, reliefScale: n
  * Watertight rolling terrain block (`seg × seg` top surface, flat-shaded if `faceted` is true,
  * plus 4 solid vertical cutaway side walls down to `y = 0` and bottom floor).
  */
-function buildTerrainBlockGeometry(
+export function buildTerrainBlockGeometry(
   tracker: ResourceTracker,
   size: number,
   seg: number,
   reliefScale: number,
-  faceted: boolean
+  faceted: boolean,
+  sampleY?: (x: number, z: number) => number
 ): THREE.BufferGeometry {
   const half = size * 0.5
+  const sampleHeight = sampleY ?? ((x: number, z: number) => sampleSurveyTerrainY(x, z, half, reliefScale))
   const positions: number[] = []
   const uvs: number[] = []
   const indices: number[] = []
@@ -286,7 +288,7 @@ function buildTerrainBlockGeometry(
       for (let ix = 0; ix <= seg; ix++) {
         const u = ix / seg
         const x = -half + u * size
-        const y = sampleSurveyTerrainY(x, z, half, reliefScale)
+        const y = sampleHeight(x, z)
         positions.push(x, y, z)
         uvs.push(u, 1 - v)
       }
@@ -318,10 +320,10 @@ function buildTerrainBlockGeometry(
         const u1 = (ix + 1) / seg
         const x0 = -half + u0 * size
         const x1 = -half + u1 * size
-        const y00 = sampleSurveyTerrainY(x0, z0, half, reliefScale)
-        const y10 = sampleSurveyTerrainY(x1, z0, half, reliefScale)
-        const y01 = sampleSurveyTerrainY(x0, z1, half, reliefScale)
-        const y11 = sampleSurveyTerrainY(x1, z1, half, reliefScale)
+        const y00 = sampleHeight(x0, z0)
+        const y10 = sampleHeight(x1, z0)
+        const y01 = sampleHeight(x0, z1)
+        const y11 = sampleHeight(x1, z1)
 
         const flipDiag = (ix + iz) % 2 === 1
         if (!flipDiag) {
@@ -353,7 +355,7 @@ function buildTerrainBlockGeometry(
     const baseIdx = positions.length / 3
     for (let i = 0; i < edgeCoords.length; i++) {
       const [x, z] = edgeCoords[i]
-      const yTop = sampleSurveyTerrainY(x, z, half, reliefScale)
+      const yTop = sampleHeight(x, z)
       const t = i / (edgeCoords.length - 1)
       positions.push(x, yTop, z)
       uvs.push(t, 1)
@@ -411,20 +413,23 @@ function buildTerrainBlockGeometry(
  * Builds a single merged 3D physical wireframe survey grid mesh draped flush along the undulating terrain surface
  * (supports square grid and optional diagonal TIN triangulation ribs so every peak & canyon reads in 3D & CAD).
  */
-function buildDrapedMeshGridGeometry(
+export function buildDrapedMeshGridGeometry(
   tracker: ResourceTracker,
   size: number,
   gridCells: number,
   subSegsPerCell: number,
   reliefScale: number,
-  includeDiagonals: boolean
+  includeDiagonals: boolean,
+  lineHalfWidth = 0.00042,
+  sampleY?: (x: number, z: number) => number
 ): THREE.BufferGeometry {
   const half = size * 0.5
+  const sampleHeight = sampleY ?? ((x: number, z: number) => sampleSurveyTerrainY(x, z, half, reliefScale))
   const positions: number[] = []
   const indices: number[] = []
-  const halfW = 0.00042
-  const liftY = 0.00045
-  const sinkY = 0.0004
+  const halfW = Math.max(0.00004, lineHalfWidth)
+  const liftY = Math.min(0.00045, Math.max(0.00018, halfW * 1.05))
+  const sinkY = Math.min(0.0004, Math.max(0.00016, halfW * 0.95))
 
   const addPolylineRibbon = (pts: THREE.Vector3[]) => {
     if (pts.length < 2) return
@@ -471,7 +476,7 @@ function buildDrapedMeshGridGeometry(
     const pts: THREE.Vector3[] = []
     for (let s = 0; s <= totalSamples; s++) {
       const x = -half + (s / totalSamples) * size
-      pts.push(new THREE.Vector3(x, sampleSurveyTerrainY(x, z, half, reliefScale), z))
+      pts.push(new THREE.Vector3(x, sampleHeight(x, z), z))
     }
     addPolylineRibbon(pts)
   }
@@ -482,7 +487,7 @@ function buildDrapedMeshGridGeometry(
     const pts: THREE.Vector3[] = []
     for (let s = 0; s <= totalSamples; s++) {
       const z = -half + (s / totalSamples) * size
-      pts.push(new THREE.Vector3(x, sampleSurveyTerrainY(x, z, half, reliefScale), z))
+      pts.push(new THREE.Vector3(x, sampleHeight(x, z), z))
     }
     addPolylineRibbon(pts)
   }
@@ -496,8 +501,8 @@ function buildDrapedMeshGridGeometry(
         const x0 = -half + (ix / gridCells) * size
         const x1 = -half + ((ix + 1) / gridCells) * size
         const flip = (ix + iz) % 2 === 1
-        const pA = flip ? new THREE.Vector3(x0, sampleSurveyTerrainY(x0, z0, half, reliefScale), z0) : new THREE.Vector3(x0, sampleSurveyTerrainY(x0, z1, half, reliefScale), z1)
-        const pB = flip ? new THREE.Vector3(x1, sampleSurveyTerrainY(x1, z1, half, reliefScale), z1) : new THREE.Vector3(x1, sampleSurveyTerrainY(x1, z0, half, reliefScale), z0)
+        const pA = flip ? new THREE.Vector3(x0, sampleHeight(x0, z0), z0) : new THREE.Vector3(x0, sampleHeight(x0, z1), z1)
+        const pB = flip ? new THREE.Vector3(x1, sampleHeight(x1, z1), z1) : new THREE.Vector3(x1, sampleHeight(x1, z0), z0)
         addPolylineRibbon([pA, pB])
       }
     }
@@ -579,6 +584,89 @@ function buildBoustrophedonFlightSegments(
   }
 
   return { allPoints, passSegments, turnArcs }
+}
+
+/**
+ * Builds the SkyTrack VTOL survey UAV assembly (`1.0x` ~48mm wingspan).
+ */
+export function buildVtolSurveyDroneGroup(
+  tracker: ResourceTracker,
+  shellMat: THREE.Material,
+  boomMat: THREE.Material,
+  rotorRingMat: THREE.Material,
+  scale = 1
+): THREE.Group {
+  const droneGroup = new THREE.Group()
+  if (scale !== 1) droneGroup.scale.setScalar(scale)
+
+  const fuseGeom = createRoundedExtrudeBox(tracker, 0.0075, 0.0052, 0.024, 0.0022, 2, 10)
+  droneGroup.add(new THREE.Mesh(fuseGeom, shellMat))
+
+  const noseGeom = tracker.g(new THREE.ConeGeometry(0.0034, 0.008, 16))
+  noseGeom.rotateX(Math.PI / 2)
+  const noseMesh = new THREE.Mesh(noseGeom, shellMat)
+  noseMesh.position.z = 0.015
+  droneGroup.add(noseMesh)
+
+  const lidarTurretGeom = tracker.g(new THREE.CylinderGeometry(0.0026, 0.0022, 0.0034, 18))
+  const lidarTurret = new THREE.Mesh(lidarTurretGeom, boomMat)
+  lidarTurret.position.set(0, -0.0035, 0.002)
+  droneGroup.add(lidarTurret)
+
+  const wingShape = new THREE.Shape()
+  wingShape.moveTo(0, 0.005)
+  wingShape.lineTo(0.024, -0.0035)
+  wingShape.lineTo(0.024, -0.0075)
+  wingShape.lineTo(0.004, -0.0035)
+  wingShape.lineTo(-0.004, -0.0035)
+  wingShape.lineTo(-0.024, -0.0075)
+  wingShape.lineTo(-0.024, -0.0035)
+  wingShape.closePath()
+  const wingGeom = tracker.g(
+    new THREE.ExtrudeGeometry(wingShape, {
+      depth: 0.0014,
+      bevelEnabled: true,
+      bevelSize: 0.0004,
+      bevelThickness: 0.0004,
+      bevelSegments: 1,
+    })
+  )
+  wingGeom.rotateX(Math.PI / 2)
+  const wingMesh = new THREE.Mesh(wingGeom, shellMat)
+  wingMesh.position.set(0, 0.001, 0.001)
+  droneGroup.add(wingMesh)
+
+  const boomGeom = tracker.g(new THREE.CylinderGeometry(0.0008, 0.0008, 0.022, 10))
+  boomGeom.rotateX(Math.PI / 2)
+  const motorHubGeom = tracker.g(new THREE.CylinderGeometry(0.0016, 0.0016, 0.0022, 14))
+  const rotorRingGeom = tracker.g(new THREE.TorusGeometry(0.0052, 0.00045, 8, 24))
+  rotorRingGeom.rotateX(Math.PI / 2)
+
+  for (const bx of [-0.011, 0.011]) {
+    const boom = new THREE.Mesh(boomGeom, boomMat)
+    boom.position.set(bx, 0.0005, -0.001)
+    droneGroup.add(boom)
+
+    for (const bz of [-0.011, 0.009]) {
+      const hub = new THREE.Mesh(motorHubGeom, boomMat)
+      hub.position.set(bx, 0.0018, bz)
+      droneGroup.add(hub)
+
+      const ring = new THREE.Mesh(rotorRingGeom, rotorRingMat)
+      ring.position.set(bx, 0.0024, bz)
+      droneGroup.add(ring)
+    }
+  }
+
+  const finGeom = createRoundedExtrudeBox(tracker, 0.0012, 0.0065, 0.005, 0.0004, 1, 6)
+  for (const sx of [-1, 1]) {
+    const fin = new THREE.Mesh(finGeom, shellMat)
+    fin.position.set(sx * 0.0032, 0.0032, -0.011)
+    fin.rotation.z = -sx * 0.48
+    droneGroup.add(fin)
+  }
+
+  return droneGroup
 }
 
 export const droneFlightPathDefinition: ObjectDefinition = {
@@ -1011,78 +1099,16 @@ export const droneFlightPathDefinition: ObjectDefinition = {
     const droneDir = flightCurve.getTangentAt(droneProgress01).normalize()
     const groundUnderDroneY = sampleSurveyTerrainY(dronePos.x, dronePos.z, half, reliefScale)
 
-    const droneGroup = new THREE.Group()
+    const droneGroup = buildVtolSurveyDroneGroup(
+      ctx.tracker,
+      ctx.mat('uav-shell-white'),
+      ctx.mat('uav-carbon-booms'),
+      ctx.mat('turn-arrow-cyan')
+    )
     droneGroup.name = 'drone-uav'
     droneGroup.position.copy(dronePos)
     const flatFwd = new THREE.Vector3(droneDir.x, droneDir.y * 0.45, droneDir.z).normalize()
     droneGroup.lookAt(dronePos.clone().add(flatFwd))
-
-    const fuseGeom = createRoundedExtrudeBox(ctx.tracker, 0.0075, 0.0052, 0.024, 0.0022, 2, 10)
-    droneGroup.add(new THREE.Mesh(fuseGeom, ctx.mat('uav-shell-white')))
-
-    const noseGeom = ctx.tracker.g(new THREE.ConeGeometry(0.0034, 0.008, 16))
-    noseGeom.rotateX(Math.PI / 2)
-    const noseMesh = new THREE.Mesh(noseGeom, ctx.mat('uav-shell-white'))
-    noseMesh.position.z = 0.015
-    droneGroup.add(noseMesh)
-
-    const lidarTurretGeom = ctx.tracker.g(new THREE.CylinderGeometry(0.0026, 0.0022, 0.0034, 18))
-    const lidarTurret = new THREE.Mesh(lidarTurretGeom, ctx.mat('uav-carbon-booms'))
-    lidarTurret.position.set(0, -0.0035, 0.002)
-    droneGroup.add(lidarTurret)
-
-    const wingShape = new THREE.Shape()
-    wingShape.moveTo(0, 0.005)
-    wingShape.lineTo(0.024, -0.0035)
-    wingShape.lineTo(0.024, -0.0075)
-    wingShape.lineTo(0.004, -0.0035)
-    wingShape.lineTo(-0.004, -0.0035)
-    wingShape.lineTo(-0.024, -0.0075)
-    wingShape.lineTo(-0.024, -0.0035)
-    wingShape.closePath()
-    const wingGeom = ctx.tracker.g(
-      new THREE.ExtrudeGeometry(wingShape, {
-        depth: 0.0014,
-        bevelEnabled: true,
-        bevelSize: 0.0004,
-        bevelThickness: 0.0004,
-        bevelSegments: 1,
-      })
-    )
-    wingGeom.rotateX(Math.PI / 2)
-    const wingMesh = new THREE.Mesh(wingGeom, ctx.mat('uav-shell-white'))
-    wingMesh.position.set(0, 0.001, 0.001)
-    droneGroup.add(wingMesh)
-
-    const boomGeom = ctx.tracker.g(new THREE.CylinderGeometry(0.0008, 0.0008, 0.022, 10))
-    boomGeom.rotateX(Math.PI / 2)
-    const motorHubGeom = ctx.tracker.g(new THREE.CylinderGeometry(0.0016, 0.0016, 0.0022, 14))
-    const rotorRingGeom = ctx.tracker.g(new THREE.TorusGeometry(0.0052, 0.00045, 8, 24))
-    rotorRingGeom.rotateX(Math.PI / 2)
-
-    for (const bx of [-0.011, 0.011]) {
-      const boom = new THREE.Mesh(boomGeom, ctx.mat('uav-carbon-booms'))
-      boom.position.set(bx, 0.0005, -0.001)
-      droneGroup.add(boom)
-
-      for (const bz of [-0.011, 0.009]) {
-        const hub = new THREE.Mesh(motorHubGeom, ctx.mat('uav-carbon-booms'))
-        hub.position.set(bx, 0.0018, bz)
-        droneGroup.add(hub)
-
-        const ring = new THREE.Mesh(rotorRingGeom, ctx.mat('turn-arrow-cyan'))
-        ring.position.set(bx, 0.0024, bz)
-        droneGroup.add(ring)
-      }
-    }
-
-    const finGeom = createRoundedExtrudeBox(ctx.tracker, 0.0012, 0.0065, 0.005, 0.0004, 1, 6)
-    for (const sx of [-1, 1]) {
-      const fin = new THREE.Mesh(finGeom, ctx.mat('uav-shell-white'))
-      fin.position.set(sx * 0.0032, 0.0032, -0.011)
-      fin.rotation.z = -sx * 0.48
-      droneGroup.add(fin)
-    }
 
     root.add(droneGroup)
 

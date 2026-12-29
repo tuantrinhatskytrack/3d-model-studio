@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from 'skytrack-ui/resizable'
 import { ToastProvider, useToastManager } from 'skytrack-ui/toast'
 import { MATERIAL_PRESET_DEFAULTS } from './core/materials.ts'
+import { fetchActiveCyclesJobs } from './core/cycles-client.ts'
 import type {
   CameraAngles,
   CameraPreset,
@@ -17,6 +18,7 @@ import { OBJECT_REGISTRY } from './objects/registry.ts'
 import type { StudioViewerProps } from './core/StudioViewer.tsx'
 import type { CameraAnglePreset } from './ui/CameraPresetControl.tsx'
 import { InspectorPanel, type SidebarTab } from './ui/InspectorPanel.tsx'
+import { PublishSvgDialog } from './ui/PublishSvgDialog.tsx'
 import { StudioHeader } from './ui/StudioHeader.tsx'
 import { Toaster } from './ui/Toaster.tsx'
 import { ViewportPane } from './ui/ViewportPane.tsx'
@@ -178,6 +180,49 @@ function StudioApp() {
   const [hoveredPartId, setHoveredPartId] = useState<string | null>(null)
   const [exporting, setExporting] = useState<boolean>(false)
   const [exportError, setExportError] = useState<string | null>(null)
+  const [publishDialogOpen, setPublishDialogOpen] = useState<boolean>(false)
+  const [cyclesOpen, setCyclesOpen] = useState<boolean>(false)
+  const [runningCyclesLabel, setRunningCyclesLabel] = useState<string | null>(null)
+  const autoOpenedActiveRef = useRef<boolean>(false)
+
+  // On page load / reload, check if a Cycles render is still running in the background
+  useEffect(() => {
+    let cancelled = false
+    const checkActive = async () => {
+      try {
+        const jobs = await fetchActiveCyclesJobs()
+        if (cancelled) return
+        const job = jobs[0]
+        if (!job) {
+          setRunningCyclesLabel(null)
+          return
+        }
+        const total = Math.max(1, job.totalFrames)
+        const sec = Math.max(0, job.elapsedMs / 1000)
+        const elapsedText =
+          sec < 60 ? `${sec.toFixed(0)}s` : `${Math.floor(sec / 60)}m${String(Math.round(sec % 60)).padStart(2, '0')}s`
+        setRunningCyclesLabel(total > 1 ? `${job.completedFrames}/${total}` : elapsedText)
+
+        if (!autoOpenedActiveRef.current) {
+          autoOpenedActiveRef.current = true
+          if (job.objectId && OBJECT_REGISTRY.some(d => d.id === job.objectId)) {
+            setSelectedId(job.objectId)
+          }
+          setCyclesOpen(true)
+        }
+      } catch {
+        // Ignore probe failures
+      }
+    }
+    void checkActive()
+    const timer = window.setInterval(() => {
+      if (!cyclesOpen) void checkActive()
+    }, 3000)
+    return () => {
+      cancelled = true
+      window.clearInterval(timer)
+    }
+  }, [cyclesOpen])
 
   const [partSummaries, setPartSummaries] = useState<Array<{ id: string; label: string }>>([])
   const [visibleParts, setVisibleParts] = useState<Record<string, boolean>>({})
@@ -400,6 +445,26 @@ function StudioApp() {
         onBakeEdgeLinesChange={setBakeEdgeLines}
         exportExplodedPose={exportExplodedPose}
         onExportExplodedPoseChange={setExportExplodedPose}
+        onOpenPublishPipeline={() => setPublishDialogOpen(true)}
+        cyclesOpen={cyclesOpen}
+        onToggleCycles={() => setCyclesOpen(prev => !prev)}
+        runningCyclesLabel={runningCyclesLabel}
+      />
+
+      <PublishSvgDialog
+        open={publishDialogOpen}
+        onOpenChange={setPublishDialogOpen}
+        definition={activeDef}
+        paramValues={objState.params}
+        visibleParts={visibleParts}
+        partCount={partSummaries.length}
+        explodePercent={explodePercent}
+        renderMode={renderMode}
+        projectionMode={projectionMode}
+        cameraAngle={cameraAngle}
+        edgeDetailPercent={edgeDetailPercent}
+        creasesPercent={creasesPercent}
+        dashedGuidesVisible={dashedGuidesVisible}
       />
 
       <main className="min-h-0 flex-1">
@@ -410,6 +475,9 @@ function StudioApp() {
               hoveredLabel={hoveredLabel}
               exportError={exportError}
               onDismissExportError={() => setExportError(null)}
+              cyclesOpen={cyclesOpen}
+              onCloseCycles={() => setCyclesOpen(false)}
+              onCyclesRunningChange={setRunningCyclesLabel}
             />
           </ResizablePanel>
           <ResizableHandle withHandle />

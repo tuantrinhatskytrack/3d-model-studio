@@ -353,12 +353,11 @@ export function installNodeGltfPolyfills(): void {
   ): HTMLImageElement {
     const manager = this.manager
     manager.itemStart(url)
-    const stubImg = {
-      width: 4,
-      height: 4,
+    const canvasImg = new HeadlessOffscreenCanvas(4, 4)
+    const stubImg = Object.assign(canvasImg, {
       src: url,
       complete: true,
-    } as unknown as HTMLImageElement
+    }) as unknown as HTMLImageElement
     queueMicrotask(() => {
       if (onLoad) onLoad(stubImg)
       manager.itemEnd(url)

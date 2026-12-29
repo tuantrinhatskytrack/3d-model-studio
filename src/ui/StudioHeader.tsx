@@ -1,4 +1,5 @@
-import { MoonIcon, SunIcon } from '@phosphor-icons/react'
+import { ApertureIcon, MoonIcon, SunIcon } from '@phosphor-icons/react'
+import { Button } from 'skytrack-ui/button'
 import { Toggle } from 'skytrack-ui/toggle'
 import {
   Select,
@@ -57,6 +58,10 @@ interface StudioHeaderProps {
   onBakeEdgeLinesChange: (checked: boolean) => void
   exportExplodedPose: boolean
   onExportExplodedPoseChange: (checked: boolean) => void
+  onOpenPublishPipeline: () => void
+  cyclesOpen: boolean
+  onToggleCycles: () => void
+  runningCyclesLabel?: string | null
 }
 
 export function StudioHeader({
@@ -80,6 +85,10 @@ export function StudioHeader({
   onBakeEdgeLinesChange,
   exportExplodedPose,
   onExportExplodedPoseChange,
+  onOpenPublishPipeline,
+  cyclesOpen,
+  onToggleCycles,
+  runningCyclesLabel,
 }: StudioHeaderProps) {
   const objectItems = objects.map((object) => ({
     value: object.id,
@@ -169,6 +178,36 @@ export function StudioHeader({
             onIsoAngle={onCameraIsoAngle}
           />
 
+          <Button
+            variant={cyclesOpen ? 'default' : 'outline'}
+            size="sm"
+            onClick={onToggleCycles}
+            aria-pressed={cyclesOpen}
+            title={
+              runningCyclesLabel
+                ? `Active Cycles render: ${runningCyclesLabel}`
+                : 'Render active pose with Blender Cycles'
+            }
+            className="gap-1.5"
+          >
+            {runningCyclesLabel ? (
+              <span
+                aria-hidden="true"
+                className={`size-2 shrink-0 rounded-full animate-pulse ${
+                  cyclesOpen ? 'bg-primary-foreground' : 'bg-primary'
+                }`}
+              />
+            ) : (
+              <ApertureIcon aria-hidden="true" className="size-3.5" />
+            )}
+            <span>Cycles</span>
+            {runningCyclesLabel ? (
+              <span className="font-mono text-[11px] tabular-nums opacity-90">
+                {runningCyclesLabel}
+              </span>
+            ) : null}
+          </Button>
+
           <ExportControl
             format={exportFormat}
             onFormatChange={onExportFormatChange}
@@ -178,6 +217,7 @@ export function StudioHeader({
             onBakeEdgeLinesChange={onBakeEdgeLinesChange}
             exportExplodedPose={exportExplodedPose}
             onExportExplodedPoseChange={onExportExplodedPoseChange}
+            onOpenPublishPipeline={onOpenPublishPipeline}
           />
 
           <Toggle

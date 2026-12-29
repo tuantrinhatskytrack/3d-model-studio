@@ -54,12 +54,13 @@ async function exportOne(
 
   const slotManager = createMaterialSlotManager(def.materialSlots)
   const objectTracker = createResourceTracker()
-  const buildResult = def.build({
+  const buildCtx = {
     params: defaultParams,
     tracker: objectTracker,
-    mat: slotId => slotManager.get(slotId),
-    prng: seed => createPrng(seed ?? 1),
-  })
+    mat: (slotId: string) => slotManager.get(slotId),
+    prng: (seed?: number) => createPrng(seed ?? 1),
+  }
+  const buildResult = def.buildAsync ? await def.buildAsync(buildCtx) : def.build(buildCtx)
 
   const controller = createStudioAssemblyController(buildResult, slotManager, objectTracker)
   if (exploded) {

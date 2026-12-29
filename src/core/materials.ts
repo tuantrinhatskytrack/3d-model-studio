@@ -68,7 +68,7 @@ export function createProceduralTexture(
     const canvas = document.createElement('canvas')
     canvas.width = w
     canvas.height = h
-    const ctx = canvas.getContext('2d')
+    const ctx = canvas.getContext('2d', { willReadFrequently: true })
     if (ctx) {
       const copy = new Uint8ClampedArray(pixels.byteLength)
       copy.set(pixels)

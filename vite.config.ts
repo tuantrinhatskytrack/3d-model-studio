@@ -6,6 +6,8 @@ import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
+import { attachCyclesMiddleware } from './scripts/cycles-middleware.ts'
+import { attachPipelineMiddleware, readJsonBody } from './scripts/pipeline-middleware.ts'
 
 const execFileAsync = promisify(execFile)
 
@@ -140,30 +142,6 @@ async function resolveBlenderBinary(): Promise<string | null> {
   return null
 }
 
-function readJsonBody(req: Connect.IncomingMessage, maxBytes = 128 * 1024 * 1024): Promise<Record<string, unknown>> {
-  return new Promise((resolve, reject) => {
-    const chunks: Buffer[] = []
-    let total = 0
-    req.on('data', (chunk: Buffer) => {
-      total += chunk.length
-      if (total > maxBytes) {
-        reject(new Error('Export payload exceeds 128MB limit.'))
-        req.destroy()
-        return
-      }
-      chunks.push(chunk)
-    })
-    req.on('end', () => {
-      try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')))
-      } catch (err) {
-        reject(err)
-      }
-    })
-    req.on('error', reject)
-  })
-}
-
 function attachBlendExportMiddleware(middlewares: Connect.Server): void {
   middlewares.use('/api/export-blend', async (req, res) => {
     if (req.method !== 'POST') {
@@ -246,9 +224,12 @@ function studioBlendExportPlugin(): Plugin {
     name: 'studio-blend-export',
     configureServer(server) {
       attachBlendExportMiddleware(server.middlewares)
+      attachPipelineMiddleware(server.middlewares)
+      attachCyclesMiddleware(server.middlewares)
     },
     configurePreviewServer(server) {
       attachBlendExportMiddleware(server.middlewares)
+      attachCyclesMiddleware(server.middlewares)
     },
   }
 }

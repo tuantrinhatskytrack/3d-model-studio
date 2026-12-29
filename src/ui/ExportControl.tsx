@@ -1,10 +1,11 @@
-import { DownloadSimpleIcon, SpinnerGapIcon } from '@phosphor-icons/react'
+import { DownloadSimpleIcon, PaperPlaneTiltIcon, SpinnerGapIcon } from '@phosphor-icons/react'
 import {
   Menu,
   MenuCheckboxItem,
   MenuCheckboxItemIndicator,
   MenuGroup,
   MenuGroupLabel,
+  MenuItem,
   MenuPopup,
   MenuPortal,
   MenuPositioner,
@@ -42,6 +43,7 @@ interface ExportControlProps {
   onBakeEdgeLinesChange: (checked: boolean) => void
   exportExplodedPose: boolean
   onExportExplodedPoseChange: (checked: boolean) => void
+  onOpenPublishPipeline: () => void
 }
 
 /** Primary export action plus the format and glTF export options in one menu. */
@@ -54,6 +56,7 @@ export function ExportControl({
   onBakeEdgeLinesChange,
   exportExplodedPose,
   onExportExplodedPoseChange,
+  onOpenPublishPipeline,
 }: ExportControlProps) {
   return (
     <SplitButton variant="default" size="sm">
@@ -101,6 +104,14 @@ export function ExportControl({
                   <MenuCheckboxItemIndicator />
                   Export Current Exploded Pose
                 </MenuCheckboxItem>
+              </MenuGroup>
+              <MenuSeparator />
+              <MenuGroup>
+                <MenuGroupLabel>Workspace Pipeline</MenuGroupLabel>
+                <MenuItem onClick={onOpenPublishPipeline}>
+                  <PaperPlaneTiltIcon aria-hidden="true" />
+                  Export SVG &amp; Send to Agent…
+                </MenuItem>
               </MenuGroup>
             </MenuPopup>
           </MenuPositioner>

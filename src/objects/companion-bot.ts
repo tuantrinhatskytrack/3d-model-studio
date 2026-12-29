@@ -94,7 +94,7 @@ function ensureOutwardConvexWinding(geom: THREE.BufferGeometry): THREE.BufferGeo
  * Builds the 4 exact crossed Bezier wing shapes from `skytrack-mission-studio/public/favicon.svg`
  * centered in XY with outer span `tileSize` meters.
  */
-function buildSkyTrackWingShapes(tileSize: number): THREE.Shape[] {
+export function buildSkyTrackWingShapes(tileSize: number): THREE.Shape[] {
   const sx = (v: number) => ((v - 10) / 20) * tileSize
   const sy = (v: number) => ((10 - v) / 20) * tileSize
 

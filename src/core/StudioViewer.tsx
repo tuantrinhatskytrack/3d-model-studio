@@ -58,6 +58,8 @@ interface ViewerRuntime {
   controls: OrbitControls
   envTexture: THREE.Texture
   pmrem: THREE.PMREMGenerator
+  ambientLight: THREE.AmbientLight
+  hemiLight: THREE.HemisphereLight
   dirLight: THREE.DirectionalLight
   fillLight: THREE.DirectionalLight
   ground: THREE.Mesh
@@ -90,6 +92,7 @@ export const StudioViewer: React.FC<StudioViewerProps> = ({
   const slotManagerRef = useRef<MaterialSlotManager | null>(null)
   const controllerRef = useRef<StudioAssemblyController | null>(null)
   const prevObjectIdRef = useRef<string | null>(null)
+  const lastFramedObjectIdRef = useRef<string | null>(null)
   const renderFrameFnRef = useRef<((skipGroundAndGrid?: boolean) => void) | null>(null)
 
   // Live mirrors for RAF loop & exporters without recreating WebGL context
@@ -113,6 +116,8 @@ export const StudioViewer: React.FC<StudioViewerProps> = ({
   onHoverPartRef.current = onHoverPart
   const onCameraAngleChangeRef = useRef(onCameraAngleChange)
   onCameraAngleChangeRef.current = onCameraAngleChange
+  const visiblePartsRef = useRef(visibleParts)
+  visiblePartsRef.current = visibleParts
 
   const isApplyingAngleRef = useRef(false)
   const cameraAngleRef = useRef(cameraAngle)
@@ -293,6 +298,8 @@ export const StudioViewer: React.FC<StudioViewerProps> = ({
       controls,
       envTexture,
       pmrem,
+      ambientLight,
+      hemiLight,
       dirLight,
       fillLight,
       ground,
@@ -604,6 +611,7 @@ export const StudioViewer: React.FC<StudioViewerProps> = ({
       slotManagerRef.current?.dispose()
       slotManagerRef.current = null
       prevObjectIdRef.current = null
+      lastFramedObjectIdRef.current = null
       controls.dispose()
       groundGeom.dispose()
       groundMat.dispose()
@@ -647,120 +655,160 @@ export const StudioViewer: React.FC<StudioViewerProps> = ({
       controllerRef.current = null
     }
 
+    let cancelled = false
     const objectTracker = createResourceTracker()
-    const buildResult = definition.build({
+    const buildCtx = {
       params: paramValues,
       tracker: objectTracker,
-      mat: slotId => slotManagerRef.current!.get(slotId),
-      prng: seed => createPrng(seed ?? 1),
-    })
+      mat: (slotId: string) => slotManagerRef.current!.get(slotId),
+      prng: (seed?: number) => createPrng(seed ?? 1),
+    }
 
-    const ctrl = createStudioAssemblyController(buildResult, slotManagerRef.current, objectTracker)
-    ctrl.setViewportSize(container.clientWidth, container.clientHeight)
-    ctrl.setPartVisibility(visibleParts)
-    ctrl.setDashedGuidesVisible(dashedGuidesVisible)
-    ctrl.setExplodeFactor(explodePercent / 100)
-    ctrl.setEdgeDetail(edgeDetailPercent)
-    ctrl.setCreases(creasesPercent)
-    ctrl.setRenderMode(renderMode)
+    const mountBuildResult = (buildResult: ReturnType<typeof definition.build>) => {
+      if (cancelled) {
+        objectTracker.dispose()
+        return
+      }
 
-    rt.scene.add(ctrl.root)
-    controllerRef.current = ctrl
+      const ctrl = createStudioAssemblyController(buildResult, slotManagerRef.current!, objectTracker)
+      ctrl.setViewportSize(container.clientWidth, container.clientHeight)
+      ctrl.setPartVisibility(visiblePartsRef.current)
+      ctrl.setDashedGuidesVisible(dashedGuidesVisibleRef.current)
+      ctrl.setExplodeFactor(explodePercentRef.current / 100)
+      ctrl.setEdgeDetail(edgeDetailPercentRef.current)
+      ctrl.setCreases(creasesPercentRef.current)
+      ctrl.setRenderMode(renderModeRef.current)
 
-    // Fit scene lights, shadow frustum, ground/grid, and near/far planes to object meter bounds
-    const r = ctrl.boundRadius
-    rt.perspCam.near = Math.max(0.002, r * 0.02)
-    rt.perspCam.far = Math.max(10, r * 30)
-    rt.perspCam.updateProjectionMatrix()
+      rt.scene.add(ctrl.root)
+      controllerRef.current = ctrl
 
-    rt.controls.minDistance = r * 0.45
-    rt.controls.maxDistance = r * 14
+      // Fit scene lights, shadow frustum, ground/grid, and near/far planes to object meter bounds
+      const r = ctrl.boundRadius
+      rt.perspCam.near = Math.max(0.002, r * 0.02)
+      rt.perspCam.far = Math.max(10, r * 30)
+      rt.perspCam.updateProjectionMatrix()
 
-    rt.dirLight.position.set(r * 2.2, r * 3.8, r * 1.9)
-    const sExtent = r * 2.2
-    rt.dirLight.shadow.camera.left = -sExtent
-    rt.dirLight.shadow.camera.right = sExtent
-    rt.dirLight.shadow.camera.top = sExtent
-    rt.dirLight.shadow.camera.bottom = -sExtent
-    rt.dirLight.shadow.camera.near = Math.max(0.01, r * 0.1)
-    rt.dirLight.shadow.camera.far = r * 12
-    rt.dirLight.shadow.camera.updateProjectionMatrix()
-    rt.fillLight.position.set(-r * 2.4, r * 1.8, -r * 1.8)
+      rt.controls.minDistance = r * 0.45
+      rt.controls.maxDistance = r * 14
 
-    rt.ground.scale.setScalar((r * 2.6) / 1.5)
-    rt.grid.scale.setScalar((r * 3.6) / 2.4)
+      const isFrostedRef = definition.id === 'skytrack-pipeline-frosted-ref'
+      if (isFrostedRef) {
+        rt.dirLight.position.set(-r * 2.4, r * 3.4, r * 1.5)
+        rt.fillLight.position.set(r * 2.3, r * 1.8, r * 1.1)
+        const sExtent = r * 1.35
+        rt.dirLight.shadow.camera.left = -sExtent
+        rt.dirLight.shadow.camera.right = sExtent
+        rt.dirLight.shadow.camera.top = sExtent
+        rt.dirLight.shadow.camera.bottom = -sExtent
+        rt.dirLight.shadow.normalBias = 0.0004
+      } else {
+        rt.dirLight.position.set(r * 2.2, r * 3.8, r * 1.9)
+        rt.fillLight.position.set(-r * 2.4, r * 1.8, -r * 1.8)
+        const sExtent = r * 2.2
+        rt.dirLight.shadow.camera.left = -sExtent
+        rt.dirLight.shadow.camera.right = sExtent
+        rt.dirLight.shadow.camera.top = sExtent
+        rt.dirLight.shadow.camera.bottom = -sExtent
+        rt.dirLight.shadow.normalBias = 0
+      }
+      rt.dirLight.shadow.camera.near = Math.max(0.01, r * 0.1)
+      rt.dirLight.shadow.camera.far = r * 12
+      rt.dirLight.shadow.camera.updateProjectionMatrix()
 
-    if (objectSwitched) {
-      applyCameraPreset(rt, ctrl, cameraPreset)
+      rt.ground.scale.setScalar((r * 2.6) / 1.5)
+      rt.grid.scale.setScalar((r * 3.6) / 2.4)
+
+      if (lastFramedObjectIdRef.current !== definition.id) {
+        lastFramedObjectIdRef.current = definition.id
+        applyCameraPreset(rt, ctrl, cameraPresetRef.current)
+      } else {
+        syncOrthoFrustum(rt, r)
+      }
+
+      if (onPartsReady) {
+        onPartsReady(ctrl.parts.map(p => ({ id: p.id, label: p.label })))
+      }
+
+      if (onExportReady) {
+        onExportReady(async (req: ExportRequest) => {
+          const currentCtrl = controllerRef.current
+          const currentRt = runtimeRef.current
+          if (!currentCtrl || !currentRt) return
+
+          const w = Math.max(1, container.clientWidth)
+          const h = Math.max(1, container.clientHeight)
+          const activeCallouts =
+            calloutsVisibleRef.current ? currentCtrl.computeCallouts(currentRt.activeCam, w, h) : []
+          const [dimW, dimH, dimD] = definition.defaultDimensionsMm
+          const bpCode =
+            definition.defaultView?.blueprintCode ??
+            `${definition.id.replace(/-/g, '_').toUpperCase()}_001`
+
+          const center = new THREE.Vector3()
+          currentCtrl.assembledBounds.getCenter(center)
+
+          const captureCtx = {
+            scene: currentRt.scene,
+            renderer: currentRt.renderer,
+            activeCam: currentRt.activeCam,
+            ground: currentRt.ground,
+            grid: currentRt.grid,
+            target: currentRt.controls.target.clone(),
+            viewportWidth: w,
+            viewportHeight: h,
+            boundRadius: currentCtrl.boundRadius,
+            center,
+            fovDeg: currentRt.perspCam.fov,
+            renderMode: renderModeRef.current,
+            projectionMode: projectionModeRef.current,
+            cameraAngles: lastEmittedAngleRef.current,
+            cameraPresetLabel: cameraPresetRef.current,
+            explodePercent: explodePercentRef.current,
+            edgeDetailPercent: edgeDetailPercentRef.current,
+            creasesPercent: creasesPercentRef.current,
+            dashedGuidesVisible: dashedGuidesVisibleRef.current,
+            calloutsVisible: calloutsVisibleRef.current,
+            callouts: activeCallouts,
+            dimensionsMm: [dimW, dimH, dimD] as [number, number, number],
+            blueprintCode: bpCode,
+            objectName: definition.name,
+            renderTransparentFrame: () => renderFrameFnRef.current?.(true),
+          }
+
+          switch (req.format) {
+            case 'glb':
+              await downloadAssemblyAsGlb(currentCtrl, `${definition.id}.glb`, req)
+              break
+            case 'blender':
+              await downloadAssemblyForBlender(currentCtrl, definition.id, req, captureCtx)
+              break
+            case 'png':
+              await downloadViewportAsTransparentPng(captureCtx, definition.id)
+              break
+            case 'svg':
+              downloadViewportAsSvg(captureCtx, currentCtrl, definition.id)
+              break
+          }
+        })
+      }
+    }
+
+    if (definition.buildAsync) {
+      void definition
+        .buildAsync(buildCtx)
+        .then(mountBuildResult)
+        .catch(err => {
+          if (!cancelled) {
+            console.error(`Failed to build async object "${definition.id}":`, err)
+          }
+          objectTracker.dispose()
+        })
     } else {
-      syncOrthoFrustum(rt, r)
+      mountBuildResult(definition.build(buildCtx))
     }
 
-    if (onPartsReady) {
-      onPartsReady(ctrl.parts.map(p => ({ id: p.id, label: p.label })))
-    }
-
-    if (onExportReady) {
-      onExportReady(async (req: ExportRequest) => {
-        const currentCtrl = controllerRef.current
-        const currentRt = runtimeRef.current
-        if (!currentCtrl || !currentRt) return
-
-        const w = Math.max(1, container.clientWidth)
-        const h = Math.max(1, container.clientHeight)
-        const activeCallouts =
-          calloutsVisibleRef.current ? currentCtrl.computeCallouts(currentRt.activeCam, w, h) : []
-        const [dimW, dimH, dimD] = definition.defaultDimensionsMm
-        const bpCode =
-          definition.defaultView?.blueprintCode ??
-          `${definition.id.replace(/-/g, '_').toUpperCase()}_001`
-
-        const center = new THREE.Vector3()
-        currentCtrl.assembledBounds.getCenter(center)
-
-        const captureCtx = {
-          scene: currentRt.scene,
-          renderer: currentRt.renderer,
-          activeCam: currentRt.activeCam,
-          ground: currentRt.ground,
-          grid: currentRt.grid,
-          target: currentRt.controls.target.clone(),
-          viewportWidth: w,
-          viewportHeight: h,
-          boundRadius: currentCtrl.boundRadius,
-          center,
-          fovDeg: currentRt.perspCam.fov,
-          renderMode: renderModeRef.current,
-          projectionMode: projectionModeRef.current,
-          cameraAngles: lastEmittedAngleRef.current,
-          cameraPresetLabel: cameraPresetRef.current,
-          explodePercent: explodePercentRef.current,
-          edgeDetailPercent: edgeDetailPercentRef.current,
-          creasesPercent: creasesPercentRef.current,
-          dashedGuidesVisible: dashedGuidesVisibleRef.current,
-          calloutsVisible: calloutsVisibleRef.current,
-          callouts: activeCallouts,
-          dimensionsMm: [dimW, dimH, dimD] as [number, number, number],
-          blueprintCode: bpCode,
-          objectName: definition.name,
-          renderTransparentFrame: () => renderFrameFnRef.current?.(true),
-        }
-
-        switch (req.format) {
-          case 'glb':
-            await downloadAssemblyAsGlb(currentCtrl, `${definition.id}.glb`, req)
-            break
-          case 'blender':
-            await downloadAssemblyForBlender(currentCtrl, definition.id, req, captureCtx)
-            break
-          case 'png':
-            await downloadViewportAsTransparentPng(captureCtx, definition.id)
-            break
-          case 'svg':
-            downloadViewportAsSvg(captureCtx, currentCtrl, definition.id)
-            break
-        }
-      })
+    return () => {
+      cancelled = true
     }
   }, [definition, paramValues])
 
@@ -835,19 +883,38 @@ export const StudioViewer: React.FC<StudioViewerProps> = ({
     if (!rt || !ctrl) return
 
     ctrl.setRenderMode(renderMode)
+    const isFrostedRef = definition.id === 'skytrack-pipeline-frosted-ref'
     if (renderMode === 'pbr') {
       rt.renderer.toneMapping = THREE.ACESFilmicToneMapping
-      rt.renderer.toneMappingExposure = 1.2
+      if (isFrostedRef) {
+        rt.renderer.toneMappingExposure = 1.0
+        rt.scene.environmentIntensity = 0.8
+        rt.ambientLight.intensity = 0.25
+        rt.hemiLight.intensity = 0.35
+        rt.dirLight.intensity = 2.1
+        rt.fillLight.intensity = 0.45
+        ;(rt.ground.material as THREE.ShadowMaterial).opacity = 0.34
+        rt.ground.visible = true
+        rt.grid.visible = false
+      } else {
+        rt.renderer.toneMappingExposure = 1.2
+        rt.scene.environmentIntensity = 1.15
+        rt.ambientLight.intensity = 0.78
+        rt.hemiLight.intensity = 0.72
+        rt.dirLight.intensity = 2.0
+        rt.fillLight.intensity = 0.85
+        ;(rt.ground.material as THREE.ShadowMaterial).opacity = 0.28
+        rt.ground.visible = true
+        rt.grid.visible = true
+      }
       rt.scene.environment = rt.envTexture
-      rt.ground.visible = true
-      rt.grid.visible = true
     } else {
       rt.renderer.toneMapping = THREE.NoToneMapping
       rt.scene.environment = null
       rt.ground.visible = false
       rt.grid.visible = false
     }
-  }, [renderMode])
+  }, [renderMode, definition.id])
 
   useEffect(() => {
     controllerRef.current?.setExplodeFactor(explodePercent / 100)
@@ -882,10 +949,15 @@ export const StudioViewer: React.FC<StudioViewerProps> = ({
             backgroundImage: 'radial-gradient(#cbd5e1 1.15px, transparent 1.15px)',
             backgroundSize: '18px 18px',
           }
-        : {
-            background:
-              'radial-gradient(circle at 50% 40%, #ffffff 0%, #f8fafc 68%, #f1f5f9 100%)',
-          }
+        : definition.id === 'skytrack-pipeline-frosted-ref'
+          ? {
+              background:
+                'linear-gradient(145deg, #f1f5f8 0%, #e5e8ee 52%, #d9dbe1 100%)',
+            }
+          : {
+              background:
+                'radial-gradient(circle at 50% 40%, #ffffff 0%, #f8fafc 68%, #f1f5f9 100%)',
+            }
 
   const leaderStroke = renderMode === 'blueprint' ? 'var(--primary)' : 'var(--foreground)'
   const labelColor = renderMode === 'blueprint' ? '#2563eb' : 'var(--foreground)'

@@ -36,8 +36,8 @@ function ParamControl({
 
   if (param.type === 'toggle') {
     return (
-      <FieldRoot orientation="horizontal" className="flex-row items-center justify-between gap-3 flex flex-row">
-        <FieldLabel className="text-xs font-medium text-foreground min-w-0 w-full">{param.label}</FieldLabel>
+      <FieldRoot orientation="horizontal" className="items-center justify-between gap-3 flex flex-row">
+        <FieldLabel className="min-w-0 w-full">{param.label}</FieldLabel>
         <Switch checked={Boolean(value)} onCheckedChange={(checked) => onChange(checked)}>
           <SwitchThumb />
         </Switch>

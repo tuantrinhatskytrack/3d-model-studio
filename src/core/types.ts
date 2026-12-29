@@ -112,6 +112,8 @@ export interface PartSpec {
   /** Part-local 3D point [x, y, z] in meters for 2D Blueprint leader callout; omit to suppress callout for minor hardware */
   calloutAnchor?: [number, number, number]
   edgeThresholdDeg?: number
+  /** Emit only interior 2-face dihedral creases (skip open boundary & non-manifold edges); ideal for CAD-exploded imported GLBs */
+  manifoldCreasesOnly?: boolean
   allowOutlineHull?: boolean
   technicalRole?: TechnicalRole
 }
@@ -137,6 +139,8 @@ export interface ObjectDefinition {
   materialSlots: MaterialSlotSpec[]
   params?: ObjectParamSpec[]
   build: (ctx: BuildContext) => ObjectBuildResult
+  /** Optional async loader builder for pre-exported GLB assets */
+  buildAsync?: (ctx: BuildContext) => Promise<ObjectBuildResult>
 }
 
 export interface ProjectedCallout {

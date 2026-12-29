@@ -24,6 +24,7 @@ export function markStudioHelper<T extends THREE.Object3D>(obj: T): T {
  * `1%` -> `44°` (major corners), `50%` -> `22°` (balanced CAD), `100%` -> `14°` (fine chamfers & bevels).
  */
 export function computeCreaseThresholdDeg(creasesPercent: number, partBaseDeg = 24): number {
+  if (partBaseDeg >= 180) return 180
   if (creasesPercent <= 0) return 90
   const t = THREE.MathUtils.clamp(creasesPercent, 0, 100) / 100
   const globalDeg =
@@ -221,41 +222,207 @@ function createOutlineCelMaterial(tracker: ResourceTracker): THREE.ShaderMateria
   return tracker.m(mat)
 }
 
-function extractEdgePositions(
-  mesh: THREE.Mesh,
-  thresholdDeg: number
-): Float32Array | null {
-  const edges = new THREE.EdgesGeometry(mesh.geometry, thresholdDeg)
-  const posAttr = edges.getAttribute('position')
-  if (!posAttr || posAttr.count === 0) {
-    edges.dispose()
-    return null
+interface ManifoldEdgeCache {
+  /** Packed [ax,ay,az,bx,by,bz] for every interior 2-face edge with dihedral angle >= 10° */
+  coords: Float32Array
+  /** Dihedral angle in degrees (using abs(dot) to ignore flipped-winding coplanar duplicates) */
+  angles: Float32Array
+}
+
+interface ManifoldEdgeEntry {
+  ax: number
+  ay: number
+  az: number
+  bx: number
+  by: number
+  bz: number
+  t0: number
+  t1: number
+  count: number
+}
+
+const manifoldEdgeCache = new WeakMap<THREE.BufferGeometry, ManifoldEdgeCache>()
+const RAD_TO_DEG = 180 / Math.PI
+
+function getOrBuildManifoldEdgeCache(
+  geometry: THREE.BufferGeometry,
+  quantScale = 10000
+): ManifoldEdgeCache {
+  const existing = manifoldEdgeCache.get(geometry)
+  if (existing) return existing
+
+  const pos = geometry.getAttribute('position')
+  if (!pos || pos.count < 3) {
+    const empty: ManifoldEdgeCache = { coords: new Float32Array(0), angles: new Float32Array(0) }
+    manifoldEdgeCache.set(geometry, empty)
+    return empty
   }
 
-  const baseArray = posAttr.array as Float32Array
+  const idx = geometry.getIndex()
+  const triCount = Math.floor((idx ? idx.count : pos.count) / 3)
+  const triNormals = new Float32Array(triCount * 3)
+  const triValid = new Uint8Array(triCount)
+  const edgeMap = new Map<string, ManifoldEdgeEntry>()
+
+  const getVertKey = (vi: number) =>
+    `${Math.round(pos.getX(vi) * quantScale)},${Math.round(pos.getY(vi) * quantScale)},${Math.round(pos.getZ(vi) * quantScale)}`
+
+  for (let t = 0; t < triCount; t++) {
+    const i0 = idx ? idx.getX(t * 3) : t * 3
+    const i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1
+    const i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2
+
+    const x0 = pos.getX(i0), y0 = pos.getY(i0), z0 = pos.getZ(i0)
+    const x1 = pos.getX(i1), y1 = pos.getY(i1), z1 = pos.getZ(i1)
+    const x2 = pos.getX(i2), y2 = pos.getY(i2), z2 = pos.getZ(i2)
+
+    const e1x = x1 - x0, e1y = y1 - y0, e1z = z1 - z0
+    const e2x = x2 - x0, e2y = y2 - y0, e2z = z2 - z0
+    const nx = e1y * e2z - e1z * e2y
+    const ny = e1z * e2x - e1x * e2z
+    const nz = e1x * e2y - e1y * e2x
+    const lenSq = nx * nx + ny * ny + nz * nz
+    if (lenSq < 1e-12) continue
+
+    const invLen = 1 / Math.sqrt(lenSq)
+    triNormals[t * 3] = nx * invLen
+    triNormals[t * 3 + 1] = ny * invLen
+    triNormals[t * 3 + 2] = nz * invLen
+    triValid[t] = 1
+
+    const k0 = getVertKey(i0)
+    const k1 = getVertKey(i1)
+    const k2 = getVertKey(i2)
+
+    const pairs: Array<[string, string, number, number, number, number, number, number]> = [
+      [k0, k1, x0, y0, z0, x1, y1, z1],
+      [k1, k2, x1, y1, z1, x2, y2, z2],
+      [k2, k0, x2, y2, z2, x0, y0, z0],
+    ]
+    for (let p = 0; p < 3; p++) {
+      const [ka, kb, ax, ay, az, bx, by, bz] = pairs[p]
+      if (ka === kb) continue
+      const ek = ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`
+      const rec = edgeMap.get(ek)
+      if (!rec) {
+        edgeMap.set(ek, { ax, ay, az, bx, by, bz, t0: t, t1: -1, count: 1 })
+      } else if (rec.count === 1) {
+        rec.t1 = t
+        rec.count = 2
+      } else {
+        rec.count = 3
+      }
+    }
+  }
+
+  const keptCoords: number[] = []
+  const keptAngles: number[] = []
+  for (const rec of edgeMap.values()) {
+    if (rec.count !== 2) continue
+    if (!triValid[rec.t0] || !triValid[rec.t1]) continue
+    const o0 = rec.t0 * 3
+    const o1 = rec.t1 * 3
+    const dot =
+      triNormals[o0] * triNormals[o1] +
+      triNormals[o0 + 1] * triNormals[o1 + 1] +
+      triNormals[o0 + 2] * triNormals[o1 + 2]
+    const absDot = Math.min(1, Math.abs(dot))
+    const angleDeg = Math.acos(absDot) * RAD_TO_DEG
+    if (angleDeg < 10) continue
+    keptCoords.push(rec.ax, rec.ay, rec.az, rec.bx, rec.by, rec.bz)
+    keptAngles.push(angleDeg)
+  }
+
+  const built: ManifoldEdgeCache = {
+    coords: new Float32Array(keptCoords),
+    angles: new Float32Array(keptAngles),
+  }
+  manifoldEdgeCache.set(geometry, built)
+  return built
+}
+
+/**
+ * Extracts only interior 2-face dihedral creases >= `thresholdDeg` (ignoring open boundary
+ * and non-manifold seam edges emitted unconditionally by `THREE.EdgesGeometry`).
+ */
+export function extractManifoldCreaseArray(
+  geometry: THREE.BufferGeometry,
+  thresholdDeg: number,
+  quantScale = 10000
+): Float32Array | null {
+  if (thresholdDeg >= 180) return null
+  const cache = getOrBuildManifoldEdgeCache(geometry, quantScale)
+  const { coords, angles } = cache
+  let matchCount = 0
+  for (let i = 0; i < angles.length; i++) {
+    if (angles[i] >= thresholdDeg) matchCount++
+  }
+  if (matchCount === 0) return null
+  const out = new Float32Array(matchCount * 6)
+  let dst = 0
+  for (let i = 0; i < angles.length; i++) {
+    if (angles[i] >= thresholdDeg) {
+      const src = i * 6
+      out[dst++] = coords[src]
+      out[dst++] = coords[src + 1]
+      out[dst++] = coords[src + 2]
+      out[dst++] = coords[src + 3]
+      out[dst++] = coords[src + 4]
+      out[dst++] = coords[src + 5]
+    }
+  }
+  return out
+}
+
+function extractEdgePositions(
+  mesh: THREE.Mesh,
+  thresholdDeg: number,
+  manifoldOnly = false
+): Float32Array | null {
+  if (thresholdDeg >= 180) return null
+  let baseArray: Float32Array | null = null
+  let edges: THREE.EdgesGeometry | null = null
+
+  if (manifoldOnly) {
+    baseArray = extractManifoldCreaseArray(mesh.geometry, thresholdDeg)
+    if (!baseArray || baseArray.length < 6) return null
+  } else {
+    edges = new THREE.EdgesGeometry(mesh.geometry, thresholdDeg)
+    const posAttr = edges.getAttribute('position')
+    if (!posAttr || posAttr.count === 0) {
+      edges.dispose()
+      return null
+    }
+    baseArray = posAttr.array as Float32Array
+  }
+
   const instanced = mesh as unknown as THREE.InstancedMesh
   if (instanced.isInstancedMesh) {
     const count = Math.min(instanced.count, 256)
+    const vertCount = baseArray.length / 3
     const out = new Float32Array(baseArray.length * count)
     const mat4 = new THREE.Matrix4()
     const v = new THREE.Vector3()
     let dst = 0
     for (let c = 0; c < count; c++) {
       instanced.getMatrixAt(c, mat4)
-      for (let i = 0; i < posAttr.count; i++) {
-        v.fromBufferAttribute(posAttr, i).applyMatrix4(mat4)
+      for (let i = 0; i < vertCount; i++) {
+        v.set(baseArray[i * 3], baseArray[i * 3 + 1], baseArray[i * 3 + 2]).applyMatrix4(mat4)
         out[dst++] = v.x
         out[dst++] = v.y
         out[dst++] = v.z
       }
     }
-    edges.dispose()
+    edges?.dispose()
     return out
   }
 
+  if (manifoldOnly) {
+    return baseArray
+  }
   const copy = new Float32Array(baseArray.length)
   copy.set(baseArray)
-  edges.dispose()
+  edges?.dispose()
   return copy
 }
 
@@ -264,6 +431,7 @@ interface ManagedMeshRecord {
   partId: string
   role: TechnicalRole
   baseThresholdDeg: number
+  manifoldCreasesOnly: boolean
   pbrMaterial: THREE.Material | THREE.Material[]
   edgeOverlay?: LineSegments2
   hullOverlay?: THREE.Mesh
@@ -419,6 +587,7 @@ export function createStudioAssemblyController(
   for (const part of parts) {
     const role: TechnicalRole = part.technicalRole ?? 'solid'
     const baseThresholdDeg = part.edgeThresholdDeg ?? 24
+    const manifoldCreasesOnly = part.manifoldCreasesOnly === true
     const thresholdDeg = computeCreaseThresholdDeg(currentCreases, baseThresholdDeg)
     const wantHull = false
 
@@ -427,7 +596,7 @@ export function createStudioAssemblyController(
       let hullOverlay: THREE.Mesh | undefined
 
       if (role !== 'exclude') {
-        const edgePositions = extractEdgePositions(mesh, thresholdDeg)
+        const edgePositions = extractEdgePositions(mesh, thresholdDeg, manifoldCreasesOnly)
         const segGeom = new LineSegmentsGeometry()
         if (edgePositions && edgePositions.length >= 6) {
           segGeom.setPositions(edgePositions)
@@ -466,6 +635,7 @@ export function createStudioAssemblyController(
         partId: part.id,
         role,
         baseThresholdDeg,
+        manifoldCreasesOnly,
         pbrMaterial: canonicalMaterials.get(mesh)!,
         edgeOverlay,
         hullOverlay,
@@ -647,7 +817,7 @@ export function createStudioAssemblyController(
         for (const item of managedMeshes) {
           if (!item.edgeOverlay) continue
           const effDeg = computeCreaseThresholdDeg(currentCreases, item.baseThresholdDeg)
-          const edgePositions = extractEdgePositions(item.mesh, effDeg)
+          const edgePositions = extractEdgePositions(item.mesh, effDeg, item.manifoldCreasesOnly)
           const prevGeom = item.edgeOverlay.geometry
           const nextGeom = new LineSegmentsGeometry()
           if (edgePositions && edgePositions.length >= 6) {

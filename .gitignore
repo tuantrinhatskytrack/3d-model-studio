@@ -2,3 +2,6 @@ node_modules
 dist
 agents/
 .DS_Store
+
+# Local Blender render jobs
+.cycles-cache/
