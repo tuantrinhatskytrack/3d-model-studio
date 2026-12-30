@@ -1,0 +1,447 @@
+{
+  "timeline": {
+    "stacked": [
+      0.0,
+      0.12
+    ],
+    "cloudLift": [
+      0.12,
+      0.44
+    ],
+    "clientLift": [
+      0.44,
+      0.78
+    ],
+    "explodedHold": [
+      0.78,
+      1.0
+    ],
+    "curve": "ease_out_cubic"
+  },
+  "frameCount": 48,
+  "res": 960,
+  "anchors": {
+    "sequence_t_0.000": {
+      "deck-01-cloud": {
+        "core_chip": [
+          0.500335,
+          0.531269
+        ],
+        "iam_padlock": [
+          0.416733,
+          0.567038
+        ],
+        "management": [
+          0.550167,
+          0.585743
+        ],
+        "storage_hdd": [
+          0.619654,
+          0.55545
+        ],
+        "simulation": [
+          0.583852,
+          0.491067
+        ],
+        "streaming": [
+          0.464533,
+          0.471579
+        ],
+        "ai_cloud": [
+          0.400308,
+          0.518188
+        ]
+      },
+      "deck-02-client": {
+        "pelican_gcs": [
+          0.424946,
+          0.679202
+        ],
+        "laptop": [
+          0.619654,
+          0.670187
+        ],
+        "android_phone": [
+          0.465431,
+          0.599755
+        ],
+        "hub_ring": [
+          0.500335,
+          0.663683
+        ]
+      },
+      "deck-03-fleet": {
+        "zmr250": [
+          0.500335,
+          0.775704
+        ],
+        "flight_controller": [
+          0.417101,
+          0.803198
+        ],
+        "radio_controller": [
+          0.620739,
+          0.767211
+        ],
+        "gimbal_camera": [
+          0.46146,
+          0.704853
+        ]
+      }
+    },
+    "sequence_t_0.447": {
+      "deck-01-cloud": {
+        "core_chip": [
+          0.500335,
+          0.2208
+        ],
+        "iam_padlock": [
+          0.416733,
+          0.256569
+        ],
+        "management": [
+          0.550167,
+          0.275275
+        ],
+        "storage_hdd": [
+          0.619654,
+          0.244981
+        ],
+        "simulation": [
+          0.583852,
+          0.180599
+        ],
+        "streaming": [
+          0.464533,
+          0.16111
+        ],
+        "ai_cloud": [
+          0.400308,
+          0.207719
+        ]
+      },
+      "deck-02-client": {
+        "pelican_gcs": [
+          0.424946,
+          0.668839
+        ],
+        "laptop": [
+          0.619654,
+          0.659824
+        ],
+        "android_phone": [
+          0.465431,
+          0.589392
+        ],
+        "hub_ring": [
+          0.500335,
+          0.65332
+        ]
+      },
+      "deck-03-fleet": {
+        "zmr250": [
+          0.500335,
+          0.775704
+        ],
+        "flight_controller": [
+          0.417101,
+          0.803198
+        ],
+        "radio_controller": [
+          0.620739,
+          0.767211
+        ],
+        "gimbal_camera": [
+          0.46146,
+          0.704853
+        ]
+      }
+    },
+    "sequence_t_1.000": {
+      "deck-01-cloud": {
+        "core_chip": [
+          0.500335,
+          0.2208
+        ],
+        "iam_padlock": [
+          0.416733,
+          0.256569
+        ],
+        "management": [
+          0.550167,
+          0.275275
+        ],
+        "storage_hdd": [
+          0.619654,
+          0.244981
+        ],
+        "simulation": [
+          0.583852,
+          0.180599
+        ],
+        "streaming": [
+          0.464533,
+          0.16111
+        ],
+        "ai_cloud": [
+          0.400308,
+          0.207719
+        ]
+      },
+      "deck-02-client": {
+        "pelican_gcs": [
+          0.424946,
+          0.503209
+        ],
+        "laptop": [
+          0.619654,
+          0.494194
+        ],
+        "android_phone": [
+          0.465431,
+          0.423762
+        ],
+        "hub_ring": [
+          0.500335,
+          0.48769
+        ]
+      },
+      "deck-03-fleet": {
+        "zmr250": [
+          0.500335,
+          0.775704
+        ],
+        "flight_controller": [
+          0.417101,
+          0.803198
+        ],
+        "radio_controller": [
+          0.620739,
+          0.767211
+        ],
+        "gimbal_camera": [
+          0.46146,
+          0.704853
+        ]
+      }
+    },
+    "hero-stacked.png": {
+      "deck-01-cloud": {
+        "core_chip": [
+          0.500335,
+          0.531269
+        ],
+        "iam_padlock": [
+          0.416733,
+          0.567038
+        ],
+        "management": [
+          0.550167,
+          0.585743
+        ],
+        "storage_hdd": [
+          0.619654,
+          0.55545
+        ],
+        "simulation": [
+          0.583852,
+          0.491067
+        ],
+        "streaming": [
+          0.464533,
+          0.471579
+        ],
+        "ai_cloud": [
+          0.400308,
+          0.518188
+        ]
+      },
+      "deck-02-client": {
+        "pelican_gcs": [
+          0.424946,
+          0.679202
+        ],
+        "laptop": [
+          0.619654,
+          0.670187
+        ],
+        "android_phone": [
+          0.465431,
+          0.599755
+        ],
+        "hub_ring": [
+          0.500335,
+          0.663683
+        ]
+      },
+      "deck-03-fleet": {
+        "zmr250": [
+          0.500335,
+          0.775704
+        ],
+        "flight_controller": [
+          0.417101,
+          0.803198
+        ],
+        "radio_controller": [
+          0.620739,
+          0.767211
+        ],
+        "gimbal_camera": [
+          0.46146,
+          0.704853
+        ]
+      }
+    },
+    "hero-mid-cloud.png": {
+      "deck-01-cloud": {
+        "core_chip": [
+          0.500335,
+          0.2208
+        ],
+        "iam_padlock": [
+          0.416733,
+          0.256569
+        ],
+        "management": [
+          0.550167,
+          0.275275
+        ],
+        "storage_hdd": [
+          0.619654,
+          0.244981
+        ],
+        "simulation": [
+          0.583852,
+          0.180599
+        ],
+        "streaming": [
+          0.464533,
+          0.16111
+        ],
+        "ai_cloud": [
+          0.400308,
+          0.207719
+        ]
+      },
+      "deck-02-client": {
+        "pelican_gcs": [
+          0.424946,
+          0.668839
+        ],
+        "laptop": [
+          0.619654,
+          0.659824
+        ],
+        "android_phone": [
+          0.465431,
+          0.589392
+        ],
+        "hub_ring": [
+          0.500335,
+          0.65332
+        ]
+      },
+      "deck-03-fleet": {
+        "zmr250": [
+          0.500335,
+          0.775704
+        ],
+        "flight_controller": [
+          0.417101,
+          0.803198
+        ],
+        "radio_controller": [
+          0.620739,
+          0.767211
+        ],
+        "gimbal_camera": [
+          0.46146,
+          0.704853
+        ]
+      }
+    },
+    "hero-exploded.png": {
+      "deck-01-cloud": {
+        "core_chip": [
+          0.500335,
+          0.2208
+        ],
+        "iam_padlock": [
+          0.416733,
+          0.256569
+        ],
+        "management": [
+          0.550167,
+          0.275275
+        ],
+        "storage_hdd": [
+          0.619654,
+          0.244981
+        ],
+        "simulation": [
+          0.583852,
+          0.180599
+        ],
+        "streaming": [
+          0.464533,
+          0.16111
+        ],
+        "ai_cloud": [
+          0.400308,
+          0.207719
+        ]
+      },
+      "deck-02-client": {
+        "pelican_gcs": [
+          0.424946,
+          0.503209
+        ],
+        "laptop": [
+          0.619654,
+          0.494194
+        ],
+        "android_phone": [
+          0.465431,
+          0.423762
+        ],
+        "hub_ring": [
+          0.500335,
+          0.48769
+        ]
+      },
+      "deck-03-fleet": {
+        "zmr250": [
+          0.500335,
+          0.775704
+        ],
+        "flight_controller": [
+          0.417101,
+          0.803198
+        ],
+        "radio_controller": [
+          0.620739,
+          0.767211
+        ],
+        "gimbal_camera": [
+          0.46146,
+          0.704853
+        ]
+      }
+    }
+  },
+  "engine": "CYCLES",
+  "device": "METAL (Apple M4 (GPU - 10 cores))",
+  "transparentBg": true,
+  "stackMode": "safe",
+  "format": "webp",
+  "video": "mission-deck-scrub.mp4",
+  "stills": {
+    "stacked": "stills/hero-stacked.png",
+    "mid": "stills/hero-mid-cloud.png",
+    "exploded": "stills/hero-exploded.png",
+    "cloud": "stills/layer-01-cloud.png",
+    "client": "stills/layer-02-client.png",
+    "fleet": "stills/layer-03-fleet.png"
+  }
+}

@@ -5,6 +5,8 @@ import { droneFlightPathDefinition } from './drone-flight-path.ts'
 import { droneOrbitRthDefinition } from './drone-orbit-rth.ts'
 import { droneGcsDefinition } from './drone-gcs.ts'
 import { fpvDroneCustomDefinition } from './fpv-drone-custom.ts'
+import { platformMissionDeckDefinition } from './platform-mission-deck.ts'
+import { platformMissionDeckClassicDefinition } from './platform-mission-deck-classic.ts'
 import { gimbalCameraCompactDefinition } from './gimbal-camera-compact.ts'
 import { gimbalCameraDefinition } from './gimbal-camera.ts'
 import { inspectionClipboardDefinition } from './inspection-clipboard.ts'
@@ -27,6 +29,8 @@ import { skytrackPipelineZigzagDefinition } from './skytrack-pipeline-zigzag.ts'
 import { topoDioramaDefinition } from './topo-diorama.ts'
 
 export const OBJECT_REGISTRY: ObjectDefinition[] = [
+  platformMissionDeckDefinition,
+  platformMissionDeckClassicDefinition,
   skytrackPipelineFrostedRefDefinition,
   skytrackPipelineObsidianDefinition,
   skytrackPipelineCeramicDefinition,
