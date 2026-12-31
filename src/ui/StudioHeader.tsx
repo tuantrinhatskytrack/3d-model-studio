@@ -113,7 +113,7 @@ export function StudioHeader({
 
         <div className="hidden min-w-0 items-center gap-2 lg:flex">
           <span
-            className="max-w-52 truncate text-xs font-medium text-foreground xl:max-w-72"
+            className="max-w-52 truncate text-sm font-medium text-foreground xl:max-w-72"
             title={activeObject.name}
           >
             {activeObject.name}
@@ -121,7 +121,6 @@ export function StudioHeader({
           <Badge
             count={activeObject.category}
             status="outline"
-            size="sm"
             className="hidden shrink-0 xl:inline-flex"
           />
         </div>
