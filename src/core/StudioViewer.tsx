@@ -41,6 +41,9 @@ export interface StudioViewerProps {
   explodePercent: number
   edgeDetailPercent?: number
   creasesPercent?: number
+  textureDetailsVisible?: boolean
+  textureBgVisible?: boolean
+  textureBgOpacityPercent?: number
   dashedGuidesVisible: boolean
   calloutsVisible: boolean
   visibleParts: Record<string, boolean>
@@ -80,6 +83,9 @@ export const StudioViewer: React.FC<StudioViewerProps> = ({
   explodePercent,
   edgeDetailPercent = 50,
   creasesPercent = 50,
+  textureDetailsVisible = true,
+  textureBgVisible = true,
+  textureBgOpacityPercent = 100,
   dashedGuidesVisible,
   calloutsVisible,
   visibleParts,
@@ -106,6 +112,12 @@ export const StudioViewer: React.FC<StudioViewerProps> = ({
   edgeDetailPercentRef.current = edgeDetailPercent
   const creasesPercentRef = useRef(creasesPercent)
   creasesPercentRef.current = creasesPercent
+  const textureDetailsVisibleRef = useRef(textureDetailsVisible)
+  textureDetailsVisibleRef.current = textureDetailsVisible
+  const textureBgVisibleRef = useRef(textureBgVisible)
+  textureBgVisibleRef.current = textureBgVisible
+  const textureBgOpacityPercentRef = useRef(textureBgOpacityPercent)
+  textureBgOpacityPercentRef.current = textureBgOpacityPercent
   const renderModeRef = useRef(renderMode)
   renderModeRef.current = renderMode
   const projectionModeRef = useRef(projectionMode)
@@ -677,6 +689,9 @@ export const StudioViewer: React.FC<StudioViewerProps> = ({
       ctrl.setExplodeFactor(explodePercentRef.current / 100)
       ctrl.setEdgeDetail(edgeDetailPercentRef.current)
       ctrl.setCreases(creasesPercentRef.current)
+      ctrl.setTextureDetailsVisible(textureDetailsVisibleRef.current)
+      ctrl.setTextureBgVisible(textureBgVisibleRef.current)
+      ctrl.setTextureBgOpacity(textureBgOpacityPercentRef.current)
       ctrl.setRenderMode(renderModeRef.current)
 
       rt.scene.add(ctrl.root)
@@ -691,7 +706,9 @@ export const StudioViewer: React.FC<StudioViewerProps> = ({
       rt.controls.minDistance = r * 0.45
       rt.controls.maxDistance = r * 14
 
-      const isFrostedRef = definition.id === 'skytrack-pipeline-frosted-ref'
+      const isFrostedRef =
+        definition.id === 'skytrack-pipeline-frosted-ref' ||
+        definition.id === 'holographic-earth-globe-frosted'
       if (isFrostedRef) {
         rt.dirLight.position.set(-r * 2.4, r * 3.4, r * 1.5)
         rt.fillLight.position.set(r * 2.3, r * 1.8, r * 1.1)
@@ -883,7 +900,9 @@ export const StudioViewer: React.FC<StudioViewerProps> = ({
     if (!rt || !ctrl) return
 
     ctrl.setRenderMode(renderMode)
-    const isFrostedRef = definition.id === 'skytrack-pipeline-frosted-ref'
+    const isFrostedRef =
+        definition.id === 'skytrack-pipeline-frosted-ref' ||
+        definition.id === 'holographic-earth-globe-frosted'
     if (renderMode === 'pbr') {
       rt.renderer.toneMapping = THREE.ACESFilmicToneMapping
       if (isFrostedRef) {
@@ -929,6 +948,18 @@ export const StudioViewer: React.FC<StudioViewerProps> = ({
   }, [creasesPercent])
 
   useEffect(() => {
+    controllerRef.current?.setTextureDetailsVisible(textureDetailsVisible)
+  }, [textureDetailsVisible])
+
+  useEffect(() => {
+    controllerRef.current?.setTextureBgVisible(textureBgVisible)
+  }, [textureBgVisible])
+
+  useEffect(() => {
+    controllerRef.current?.setTextureBgOpacity(textureBgOpacityPercent)
+  }, [textureBgOpacityPercent])
+
+  useEffect(() => {
     controllerRef.current?.setDashedGuidesVisible(dashedGuidesVisible)
   }, [dashedGuidesVisible])
 
@@ -949,7 +980,8 @@ export const StudioViewer: React.FC<StudioViewerProps> = ({
             backgroundImage: 'radial-gradient(#cbd5e1 1.15px, transparent 1.15px)',
             backgroundSize: '18px 18px',
           }
-        : definition.id === 'skytrack-pipeline-frosted-ref'
+        : definition.id === 'skytrack-pipeline-frosted-ref' ||
+            definition.id === 'holographic-earth-globe-frosted'
           ? {
               background:
                 'linear-gradient(145deg, #f1f5f8 0%, #e5e8ee 52%, #d9dbe1 100%)',
@@ -959,9 +991,10 @@ export const StudioViewer: React.FC<StudioViewerProps> = ({
                 'radial-gradient(circle at 50% 40%, #ffffff 0%, #f8fafc 68%, #f1f5f9 100%)',
             }
 
-  const leaderStroke = renderMode === 'blueprint' ? 'var(--primary)' : 'var(--foreground)'
-  const labelColor = renderMode === 'blueprint' ? '#2563eb' : 'var(--foreground)'
-  const labelHalo = renderMode === 'blueprint' ? 'var(--background)' : 'var(--muted)'
+  // Viewport backdrop stays light in both UI themes, so callout colors stay locked to light-mode values.
+  const leaderStroke = renderMode === 'blueprint' ? '#7357ff' : '#0a0a0a'
+  const labelColor = renderMode === 'blueprint' ? '#2563eb' : '#0a0a0a'
+  const labelHalo = renderMode === 'blueprint' ? '#ffffff' : '#f5f5f5'
   const [dimW, dimH, dimD] = definition.defaultDimensionsMm
   const blueprintCode =
     definition.defaultView?.blueprintCode ??

@@ -80,7 +80,11 @@ export function normalizeCyclesRenderConfig(body: Record<string, unknown>) {
   const mode: 'still' | 'turntable' = body.mode === 'turntable' ? 'turntable' : 'still'
   const transparentRaw = body.transparentBg ?? body.transparent
   const frameCountRaw = body.turntableFrames ?? body.frameCount
-  const defaultExposure = safeId === 'skytrack-pipeline-frosted-ref' ? 0.0 : 0.35
+  const defaultExposure =
+    safeId === 'skytrack-pipeline-frosted-ref' ||
+    safeId === 'holographic-earth-globe-frosted'
+      ? 0.0
+      : 0.35
 
   return {
     safeId,
@@ -99,6 +103,7 @@ export function normalizeCyclesRenderConfig(body: Record<string, unknown>) {
       backdropColor: typeof body.backdropColor === 'string' ? body.backdropColor : '#eef0f4',
       exposure: clampFloat(body.exposure, defaultExposure, -5.0, 5.0),
       transparentBg: Boolean(transparentRaw),
+      groundShadow: body.groundShadow !== false,
       camera: body.camera && typeof body.camera === 'object' ? body.camera : undefined,
       upgradeFrostedMaterials:
         body.upgradeFrostedMaterials === undefined ? true : Boolean(body.upgradeFrostedMaterials),

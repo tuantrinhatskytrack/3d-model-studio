@@ -9,6 +9,8 @@
     "preview": "vite preview --host 127.0.0.1",
     "typecheck": "tsc --noEmit",
     "generate:glb": "tsx scripts/generate-glb.ts",
+    "generate:thumbnails": "tsx scripts/generate-thumbnails.ts",
+    "generate:material-previews": "tsx scripts/generate-material-previews.ts",
     "verify:glb": "tsx scripts/verify-glb.ts",
     "ui:update": "node scripts/update-skytrack-ui.mjs"
   },

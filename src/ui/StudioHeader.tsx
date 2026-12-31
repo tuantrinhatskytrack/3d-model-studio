@@ -1,19 +1,7 @@
-import { ApertureIcon, MoonIcon, SunIcon } from '@phosphor-icons/react'
+import { ApertureIcon, MoonIcon, SidebarSimpleIcon, SunIcon } from '@phosphor-icons/react'
+import { Badge } from 'skytrack-ui/badge'
 import { Button } from 'skytrack-ui/button'
 import { Toggle } from 'skytrack-ui/toggle'
-import {
-  Select,
-  SelectIcon,
-  SelectItem,
-  SelectItemIndicator,
-  SelectItemText,
-  SelectList,
-  SelectPopup,
-  SelectPortal,
-  SelectPositioner,
-  SelectTrigger,
-  SelectValue,
-} from 'skytrack-ui/select'
 import { Tabs, TabsList, TabsTab } from 'skytrack-ui/tabs'
 import { Toolbar, ToolbarGroup } from 'skytrack-ui/toolbar'
 import type {
@@ -38,9 +26,11 @@ const PROJECTION_MODES: Array<{ value: CameraProjectionMode; label: string }> = 
 ]
 
 interface StudioHeaderProps {
-  objects: ObjectDefinition[]
-  selectedId: string
-  onSelectObject: (id: string) => void
+  activeObject: ObjectDefinition
+  sidebarOpen: boolean
+  onToggleSidebar: () => void
+  inspectorOpen: boolean
+  onToggleInspector: () => void
   renderMode: StudioRenderMode
   onRenderModeChange: (mode: StudioRenderMode) => void
   projectionMode: CameraProjectionMode
@@ -65,9 +55,11 @@ interface StudioHeaderProps {
 }
 
 export function StudioHeader({
-  objects,
-  selectedId,
-  onSelectObject,
+  activeObject,
+  sidebarOpen,
+  onToggleSidebar,
+  inspectorOpen,
+  onToggleInspector,
   renderMode,
   onRenderModeChange,
   projectionMode,
@@ -90,14 +82,22 @@ export function StudioHeader({
   onToggleCycles,
   runningCyclesLabel,
 }: StudioHeaderProps) {
-  const objectItems = objects.map((object) => ({
-    value: object.id,
-    label: `${object.name} (${object.category})`,
-  }))
-
   return (
     <header className="flex w-full min-w-0 flex-nowrap items-center justify-between gap-3 overflow-x-auto border-b border-border bg-card px-4 py-2">
-      <div className="flex shrink-0 items-center gap-3">
+      <div className="flex min-w-0 shrink items-center gap-3">
+        <Toggle
+          aria-label={sidebarOpen ? 'Hide model library' : 'Show model library'}
+          title={`${sidebarOpen ? 'Hide model library' : 'Show model library'} (\\)`}
+          aria-keyshortcuts={'\\'}
+          pressed={sidebarOpen}
+          onPressedChange={onToggleSidebar}
+          variant="outline"
+          size="icon-sm"
+          className="shrink-0"
+        >
+          <SidebarSimpleIcon aria-hidden="true" />
+        </Toggle>
+
         <div
           aria-hidden="true"
           className="flex size-8 shrink-0 items-center justify-center rounded-md bg-foreground text-xs font-semibold tracking-wide text-background"
@@ -109,32 +109,22 @@ export function StudioHeader({
           <p className="m-0 hidden whitespace-nowrap text-xs text-muted-foreground 2xl:block">Procedural Three.js &amp; glTF 2.0 Configurator</p>
         </div>
 
-        <Select<string>
-          items={objectItems}
-          value={selectedId}
-          onValueChange={(next) => {
-            if (typeof next === 'string') onSelectObject(next)
-          }}
-        >
-          <SelectTrigger aria-label="Select 3D object" size="sm" className="w-40 2xl:w-[240px]">
-            <SelectValue />
-            <SelectIcon />
-          </SelectTrigger>
-          <SelectPortal>
-            <SelectPositioner side="bottom" align="start" sideOffset={4} alignItemWithTrigger={false}>
-              <SelectPopup>
-                <SelectList>
-                  {objectItems.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      <SelectItemIndicator />
-                      <SelectItemText>{item.label}</SelectItemText>
-                    </SelectItem>
-                  ))}
-                </SelectList>
-              </SelectPopup>
-            </SelectPositioner>
-          </SelectPortal>
-        </Select>
+        <div className="hidden h-5 w-px shrink-0 bg-border lg:block" aria-hidden="true" />
+
+        <div className="hidden min-w-0 items-center gap-2 lg:flex">
+          <span
+            className="max-w-52 truncate text-xs font-medium text-foreground xl:max-w-72"
+            title={activeObject.name}
+          >
+            {activeObject.name}
+          </span>
+          <Badge
+            count={activeObject.category}
+            status="outline"
+            size="sm"
+            className="hidden shrink-0 xl:inline-flex"
+          />
+        </div>
       </div>
 
       <Toolbar
@@ -229,6 +219,18 @@ export function StudioHeader({
             size="icon-sm"
           >
             {darkMode ? <SunIcon aria-hidden="true" /> : <MoonIcon aria-hidden="true" />}
+          </Toggle>
+          <Toggle
+            aria-label={inspectorOpen ? 'Hide right inspector' : 'Show right inspector'}
+            title={`${inspectorOpen ? 'Hide right inspector' : 'Show right inspector'} (Shift+\\)`}
+            aria-keyshortcuts={'Shift+\\'}
+            pressed={inspectorOpen}
+            onPressedChange={onToggleInspector}
+            variant="outline"
+            size="icon-sm"
+            className="shrink-0"
+          >
+            <SidebarSimpleIcon aria-hidden="true" className="scale-x-[-1]" />
           </Toggle>
         </ToolbarGroup>
       </Toolbar>

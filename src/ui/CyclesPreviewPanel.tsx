@@ -108,6 +108,7 @@ export function CyclesPreviewPanel({
   const [frameCount, setFrameCount] = useState<number>(36)
   const [exportDurationSec, setExportDurationSec] = useState<number>(5)
   const [transparent, setTransparent] = useState<boolean>(false)
+  const [groundShadow, setGroundShadow] = useState(true)
   const [autoFrame, setAutoFrame] = useState<boolean>(true)
 
   const [rendering, setRendering] = useState<boolean>(false)
@@ -423,6 +424,7 @@ export function CyclesPreviewPanel({
         mode: targetMode,
         frameCount: requestedFrames,
         transparent,
+        groundShadow,
       })
 
       if (!start.ok || !start.jobId) {
@@ -717,6 +719,17 @@ export function CyclesPreviewPanel({
             aria-label="Transparent background"
           />
           <span>Transparent BG</span>
+        </label>
+
+        <label className="flex cursor-pointer items-center gap-1.5 text-xs text-foreground whitespace-nowrap select-none">
+          <Switch
+            size="sm"
+            checked={groundShadow}
+            disabled={rendering}
+            onCheckedChange={setGroundShadow}
+            aria-label="Ground shadow"
+          />
+          <span>Ground shadow</span>
         </label>
 
         <label

@@ -579,154 +579,368 @@ function buildHelipadFrostedTexture(tracker: ResourceTracker): THREE.Texture {
   )
 }
 
+type HudCanvas = Parameters<Parameters<typeof createProceduralGraphic>[3]>[0]
+
+function drawPlusLattice(
+  g: HudCanvas,
+  x0: number,
+  y0: number,
+  w: number,
+  h: number,
+  step: number,
+  arm: number,
+  color: string
+): void {
+  for (let y = y0; y <= y0 + h; y += step) {
+    for (let x = x0; x <= x0 + w; x += step) {
+      g.drawLine(x - arm, y, x + arm, y, color, 1)
+      g.drawLine(x, y - arm, x, y + arm, color, 1)
+    }
+  }
+}
+
+function drawCornerBrackets(
+  g: HudCanvas,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  len: number,
+  color: string,
+  lineWidth = 2
+): void {
+  const r = x + w
+  const b = y + h
+  g.drawLine(x, y, x + len, y, color, lineWidth)
+  g.drawLine(x, y, x, y + len, color, lineWidth)
+  g.drawLine(r, y, r - len, y, color, lineWidth)
+  g.drawLine(r, y, r, y + len, color, lineWidth)
+  g.drawLine(x, b, x + len, b, color, lineWidth)
+  g.drawLine(x, b, x, b - len, color, lineWidth)
+  g.drawLine(r, b, r - len, b, color, lineWidth)
+  g.drawLine(r, b, r, b - len, color, lineWidth)
+}
+
+function drawDotRing(
+  g: HudCanvas,
+  cx: number,
+  cy: number,
+  radius: number,
+  count: number,
+  dotR: number,
+  color: string
+): void {
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2
+    g.drawCircle(cx + Math.cos(a) * radius, cy + Math.sin(a) * radius, dotR, color, true)
+  }
+}
+
+function drawChamferTab(
+  g: HudCanvas,
+  x: number,
+  y: number,
+  tabW: number,
+  tabH: number,
+  color: string
+): void {
+  g.fillRect(x, y, tabW, tabH, color)
+  g.drawLine(x + tabW, y + tabH - 1, x + tabW + 18, y + tabH - 1, color, 2)
+}
+
+function drawDiamondNode(
+  g: HudCanvas,
+  cx: number,
+  cy: number,
+  r: number,
+  color: string,
+  bg = '#0a0f1c',
+  lineWidth = 3
+): void {
+  g.drawCircle(cx, cy, r * 0.72, bg, true)
+  g.drawLine(cx, cy - r, cx + r, cy, color, lineWidth)
+  g.drawLine(cx + r, cy, cx, cy + r, color, lineWidth)
+  g.drawLine(cx, cy + r, cx - r, cy, color, lineWidth)
+  g.drawLine(cx - r, cy, cx, cy - r, color, lineWidth)
+  g.drawCircle(cx, cy, 4, color, true)
+}
+
+function drawRotaryGauge(
+  g: HudCanvas,
+  cx: number,
+  cy: number,
+  r: number,
+  angleDeg: number,
+  accentColor: string,
+  trackColor = '#253554'
+): void {
+  g.drawCircle(cx, cy, r, trackColor, false, 2)
+  g.drawTicks(cx, cy, r - 10, r - 2, 16, '#394f75', 1)
+  const rad = THREE.MathUtils.degToRad(angleDeg)
+  g.drawArc(cx, cy, r, -Math.PI * 0.75, rad, accentColor, 3)
+  g.drawLine(cx, cy, cx + Math.cos(rad) * (r - 12), cy + Math.sin(rad) * (r - 12), '#e2e8f0', 2)
+  g.drawCircle(cx, cy, 5, accentColor, false, 2)
+}
+
 function buildTacticalMissionHudTexture(tracker: ResourceTracker): THREE.Texture {
   return configureCrispTexture(
-    createProceduralGraphic(tracker, 1024, 576, g => {
-      g.clear('#0c1020')
-      g.strokeRect(8, 8, 1008, 560, '#2a3758', 3)
+    createProceduralGraphic(tracker, 2048, 1152, g => {
+      g.clear('#0a0f1c')
 
-      const br = 36
-      for (const [cx, cy, dx, dy] of [
-        [10, 10, 1, 1],
-        [1014, 10, -1, 1],
-        [10, 566, 1, -1],
-        [1014, 566, -1, -1],
-      ]) {
-        g.drawLine(cx, cy, cx + dx * br, cy, ACCENT_VIOLET_SOFT, 5)
-        g.drawLine(cx, cy, cx, cy + dy * br, ACCENT_VIOLET_SOFT, 5)
-      }
+      // Subtle SpyHunter '+' crosshair background lattice
+      drawPlusLattice(g, 80, 170, 1888, 860, 110, 6, '#18243d')
 
-      g.fillRect(14, 14, 996, 60, '#131a2e')
-      for (let i = 0; i <= 48; i++) {
-        const tx = 240 + i * 11
-        const major = i % 6 === 0
-        g.drawLine(tx, major ? 24 : 38, tx, 56, major ? ACCENT_CYAN : '#384c73', major ? 2 : 1)
-      }
-      g.fillRect(24, 24, 196, 38, ACCENT_VIOLET)
-      g.drawMonoText('ST // 01', 44, 31, '#ffffff', 3)
-      g.strokeRect(808, 24, 184, 38, ACCENT_CYAN, 2)
-      g.drawCircle(832, 43, 7, ACCENT_CYAN, true)
-      g.drawMonoText('LOCKED', 854, 31, '#e0f2fe', 3)
+      // Top chamfered accent tab + hairline header strip (ref: 54s frame)
+      drawChamferTab(g, 36, 22, 148, 7, ACCENT_VIOLET_SOFT)
+      g.drawLine(36, 132, 2012, 132, '#22314f', 2)
+      g.drawLine(36, 32, 2012, 32, '#1d2b47', 1)
+      drawCornerBrackets(g, 24, 24, 2000, 1104, 42, '#475f8c', 2)
 
-      g.fillRect(14, 80, 72, 440, '#10172a')
-      for (let i = 0; i <= 20; i++) {
-        const ty = 96 + i * 20
-        const major = i % 4 === 0
-        g.drawLine(major ? 28 : 50, ty, 74, ty, major ? ACCENT_VIOLET_SOFT : '#304166', major ? 3 : 1)
-      }
+      // Outlined ST // 01 badge + top segmented tabs
+      drawCornerBrackets(g, 48, 52, 246, 58, 14, ACCENT_VIOLET_SOFT, 2)
+      g.drawMonoText('ST // 01', 76, 67, ACCENT_VIOLET_SOFT, 4)
 
-      const mx = 94
-      const my = 80
-      const mw = 656
-      const mh = 440
-      g.fillRect(mx, my, mw, mh, '#0f1629')
-      g.strokeRect(mx, my, mw, mh, '#28385c', 2)
-      for (let x = mx + 44; x < mx + mw; x += 54) g.drawLine(x, my, x, my + mh, '#1a2540', 1)
-      for (let y = my + 44; y < my + mh; y += 54) g.drawLine(mx, y, mx + mw, y, '#1a2540', 1)
-
-      const rcx = mx + 328
-      const rcy = my + 224
-      g.drawCircle(rcx, rcy, 178, '#23365a', false, 2)
-      g.drawArc(rcx, rcy, 178, -Math.PI * 0.88, -Math.PI * 0.35, ACCENT_CYAN, 4)
-      g.drawArc(rcx, rcy, 178, Math.PI * 0.14, Math.PI * 0.62, ACCENT_CYAN, 4)
-      g.drawArc(rcx, rcy, 128, -Math.PI * 0.2, Math.PI * 0.55, ACCENT_VIOLET_SOFT, 5)
-      g.drawTicks(rcx, rcy, 182, 198, 48, '#3b5380', 2)
-
-      const wp: Array<[number, number]> = [
-        [mx + 124, my + 328],
-        [mx + 220, my + 150],
-        [mx + 414, my + 116],
-        [mx + 532, my + 244],
-        [mx + 432, my + 360],
-      ]
-      g.drawLine(wp[4][0], wp[4][1], wp[0][0], wp[0][1], ACCENT_CYAN, 4)
-      for (let i = 0; i < wp.length - 1; i++) {
-        g.drawLine(wp[i][0], wp[i][1], wp[i + 1][0], wp[i + 1][1], ACCENT_VIOLET_SOFT, 6)
-      }
-      for (let i = 0; i < wp.length; i++) {
-        g.drawCircle(wp[i][0], wp[i][1], 13, i === 2 ? ACCENT_CYAN : ACCENT_VIOLET_SOFT, true)
-        g.drawCircle(wp[i][0], wp[i][1], 5, '#0c1020', true)
-      }
-
-      const rx = 762
-      const rw = 248
-      g.fillRect(rx, 80, rw, 440, '#10172a')
-      g.strokeRect(rx, 80, rw, 440, '#2a3c63', 2)
-      g.drawCircle(rx + 124, 174, 62, '#2a3f68', false, 2)
-      g.drawArc(rx + 124, 174, 62, -Math.PI * 0.78, Math.PI * 0.28, ACCENT_CYAN, 5)
-      g.drawArc(rx + 124, 174, 44, Math.PI * 0.08, Math.PI * 1.12, ACCENT_VIOLET_SOFT, 5)
-      g.drawLine(rx + 80, 174, rx + 168, 174, '#f1f5f9', 2)
-
-      ;[40, 62, 48, 82, 58, 92, 74, 52, 78, 44].forEach((bh, i) => {
-        g.fillRect(rx + 24 + i * 20, 386 - bh, 12, bh, i >= 6 ? ACCENT_VIOLET_SOFT : ACCENT_CYAN)
+      const tabs = ['DATA IN', 'MISSION', 'LINK', 'LOG']
+      tabs.forEach((label, i) => {
+        const tx = 352 + i * 244
+        const active = i === 1
+        if (active) g.drawLine(tx, 128, tx + 190, 128, ACCENT_CYAN, 3)
+        g.drawMonoText(label, tx + 12, 68, active ? '#e2e8f0' : '#4d648c', 3)
+        if (i < tabs.length - 1) g.drawLine(tx + 216, 64, tx + 216, 102, '#1f2e4a', 1)
       })
-      g.fillRect(rx + 20, 440, rw - 40, 56, ACCENT_VIOLET)
-      g.drawMonoText('DEPLOY', rx + 68, 455, '#ffffff', 3)
 
-      g.fillRect(14, 528, 996, 34, '#131a2e')
-      for (let b = 0; b < 32; b++) g.fillRect(28 + b * 10, 538, b % 3 === 0 ? 5 : 2, 14, ACCENT_CYAN)
-      g.fillRect(850, 537, 142, 16, ACCENT_VIOLET)
+      // Outlined LOCKED pill with hollow ring + dot
+      drawCornerBrackets(g, 1696, 52, 294, 58, 14, ACCENT_CYAN, 2)
+      g.drawCircle(1736, 81, 10, ACCENT_CYAN, false, 2)
+      g.drawCircle(1736, 81, 3, ACCENT_CYAN, true)
+      g.drawMonoText('LOCKED', 1768, 67, '#cfefff', 4)
+
+      // Main mission viewport framed strictly by open L-brackets (ref: 118s & 132s)
+      const mx = 68
+      const my = 166
+      const mw = 1408
+      const mh = 860
+      drawCornerBrackets(g, mx, my, mw, mh, 54, '#5a729e', 2)
+      drawCornerBrackets(g, mx + 26, my + 26, mw - 52, mh - 52, 20, ACCENT_VIOLET_SOFT, 1)
+
+      const rcx = mx + mw * 0.5
+      const rcy = my + mh * 0.5
+      // Center hairline axes
+      g.drawLine(mx + 60, rcy, mx + mw - 60, rcy, '#1f2e4a', 1)
+      g.drawLine(rcx, my + 56, rcx, my + mh - 56, '#1f2e4a', 1)
+
+      // Signature SpyHunter dotted circular reticle + dual curved arcs (ref: 118s / 132s)
+      drawDotRing(g, rcx, rcy, 372, 72, 3, '#cbd5e1')
+      g.drawCircle(rcx, rcy, 398, '#223352', false, 1)
+      g.drawArc(rcx, rcy, 316, -Math.PI * 0.24, Math.PI * 0.24, ACCENT_VIOLET_SOFT, 4)
+      g.drawArc(rcx, rcy, 316, Math.PI * 0.76, Math.PI * 1.24, ACCENT_VIOLET_SOFT, 4)
+      g.drawArc(rcx, rcy, 246, -Math.PI * 0.72, -Math.PI * 0.28, ACCENT_CYAN, 3)
+      g.drawArc(rcx, rcy, 246, Math.PI * 0.28, Math.PI * 0.72, ACCENT_CYAN, 3)
+      g.drawTicks(rcx, rcy, 286, 300, 24, '#47618f', 1)
+
+      // Flanking thin-line telemetry numbers (ref: 132s: 3546 FT / 567 SPD)
+      g.drawLine(mx + 124, rcy, mx + 258, rcy, '#47618f', 2)
+      g.drawMonoText('120M', mx + 126, rcy - 44, '#e2e8f0', 4)
+      g.drawMonoText('ALT', mx + 126, rcy + 18, '#647aa3', 2)
+      g.drawLine(mx + mw - 258, rcy, mx + mw - 124, rcy, '#47618f', 2)
+      g.drawMonoText('14MS', mx + mw - 254, rcy - 44, '#e2e8f0', 4)
+      g.drawMonoText('SPD', mx + mw - 254, rcy + 18, '#647aa3', 2)
+
+      // Fine mission flight polygon with '< + >' diamond waypoint nodes & 45-deg callout (ref: 103s)
+      const wp: Array<[number, number]> = [
+        [rcx - 216, rcy + 168],
+        [rcx - 104, rcy - 182],
+        [rcx + 114, rcy - 146],
+        [rcx + 224, rcy + 34],
+        [rcx + 92, rcy + 206],
+      ]
+      g.drawLine(wp[4][0], wp[4][1], wp[0][0], wp[0][1], ACCENT_CYAN, 3)
+      for (let i = 0; i < wp.length - 1; i++) {
+        g.drawLine(wp[i][0], wp[i][1], wp[i + 1][0], wp[i + 1][1], ACCENT_VIOLET_SOFT, 3)
+      }
+      wp.forEach(([wx, wy], i) => {
+        drawDiamondNode(g, wx, wy, 20, i === 2 ? ACCENT_CYAN : ACCENT_VIOLET_SOFT, '#0a0f1c', 3)
+      })
+      // 45-degree leader callout for WP-03
+      g.drawLine(wp[2][0] + 18, wp[2][1] - 18, wp[2][0] + 68, wp[2][1] - 68, ACCENT_CYAN, 2)
+      g.drawLine(wp[2][0] + 68, wp[2][1] - 68, wp[2][0] + 206, wp[2][1] - 68, ACCENT_CYAN, 2)
+      g.drawMonoText('WP-03', wp[2][0] + 76, wp[2][1] - 102, '#cfefff', 3)
+
+      // Right column — SpyHunter RT-3/5/7 rotary gauges + FPR-1..3 rows + DEPLOY (ref: 75s)
+      const rx = 1524
+      const rw = 468
+      drawChamferTab(g, rx, 162, 112, 6, ACCENT_CYAN)
+      drawCornerBrackets(g, rx, 170, rw, 856, 30, '#3e547d', 2)
+
+      const gauges: Array<{ label: string; sub: string; deg: number; col: string }> = [
+        { label: 'ALT', sub: '120 M', deg: 22, col: ACCENT_CYAN },
+        { label: 'BAT', sub: '84 %', deg: 58, col: ACCENT_VIOLET_SOFT },
+        { label: 'RF', sub: '-52 DB', deg: -10, col: ACCENT_CYAN },
+      ]
+      gauges.forEach((ga, i) => {
+        const gy = 278 + i * 142
+        drawRotaryGauge(g, rx + 98, gy, 52, ga.deg, ga.col)
+        g.drawMonoText(ga.label, rx + 188, gy - 30, '#e2e8f0', 4)
+        g.drawMonoText(ga.sub, rx + 188, gy + 12, ga.col, 3)
+        g.drawLine(rx + 42, gy + 70, rx + rw - 42, gy + 70, '#18243d', 1)
+      })
+
+      // FN-COLLECT LOG style outlined steps
+      const steps = [
+        { code: 'ST-1', text: 'SYNC' },
+        { code: 'ST-2', text: 'ARMED' },
+        { code: 'ST-3', text: 'PATH' },
+      ]
+      steps.forEach((st, i) => {
+        const sy = 678 + i * 62
+        drawCornerBrackets(g, rx + 42, sy, 128, 42, 10, i === 1 ? ACCENT_CYAN : '#47618f', 2)
+        g.drawMonoText(st.code, rx + 62, sy + 11, i === 1 ? ACCENT_CYAN : '#94a3b8', 2)
+        g.drawMonoText(st.text, rx + 194, sy + 11, '#cbd5e1', 3)
+      })
+
+      // Hollow corner-bracket DEPLOY action button
+      drawCornerBrackets(g, rx + 42, 898, rw - 84, 92, 22, ACCENT_VIOLET_SOFT, 3)
+      g.drawLine(rx + 74, 944, rx + 104, 944, ACCENT_VIOLET_SOFT, 2)
+      g.drawMonoText('DEPLOY', rx + 130, 924, '#ede9fe', 5)
+      g.drawLine(rx + rw - 104, 944, rx + rw - 74, 944, ACCENT_VIOLET_SOFT, 2)
+
+      // Bottom hairline telemetry barcode strip (ref: 54s)
+      g.drawLine(36, 1054, 2012, 1054, '#22314f', 1)
+      for (let b = 0; b < 34; b++) {
+        const bx = 56 + b * 14
+        g.drawLine(bx, 1072, bx, 1106, b % 5 === 0 ? ACCENT_CYAN : '#47618f', b % 4 === 0 ? 3 : 1)
+      }
+      g.drawMonoText('FILE 889-2   LINK // HH', 580, 1078, '#647aa3', 2)
+      drawCornerBrackets(g, 1696, 1068, 294, 42, 10, ACCENT_VIOLET_SOFT, 2)
+      g.drawLine(1714, 1089, 1930, 1089, ACCENT_VIOLET_SOFT, 2)
     })
   )
 }
 
 function buildTacticalMobileHudTexture(tracker: ResourceTracker): THREE.Texture {
   return configureCrispTexture(
-    createProceduralGraphic(tracker, 512, 1024, g => {
-      g.clear('#0c1020')
-      g.strokeRect(10, 10, 492, 1004, '#2a3c63', 3)
-      g.fillRect(176, 32, 160, 24, '#050812')
-      g.fillRect(36, 86, 212, 48, ACCENT_VIOLET)
-      g.drawMonoText('LNK//02', 64, 98, '#ffffff', 3)
-      g.drawCircle(444, 110, 14, ACCENT_CYAN, true)
+    createProceduralGraphic(tracker, 1024, 2048, g => {
+      g.clear('#0a0f1c')
+      drawPlusLattice(g, 90, 180, 844, 1680, 140, 8, '#17223a')
 
-      const cx = 256
-      const cy = 416
-      g.drawCircle(cx, cy, 188, '#23365a', false, 3)
-      g.drawTicks(cx, cy, 168, 192, 36, '#3f5d8f', 2)
-      g.drawArc(cx, cy, 158, -Math.PI * 0.85, -Math.PI * 0.15, ACCENT_CYAN, 7)
-      g.drawArc(cx, cy, 122, -Math.PI * 0.15, Math.PI * 0.92, ACCENT_VIOLET_SOFT, 7)
+      // Chamfered top accent stripe + open outer frame (ref: 82s REMOTE)
+      drawChamferTab(g, 56, 36, 176, 8, ACCENT_VIOLET_SOFT)
+      drawCornerBrackets(g, 32, 48, 960, 1968, 52, '#475f8c', 3)
+      g.strokeRect(362, 76, 300, 30, '#22314f', 2)
 
-      g.drawLine(cx - 56, cy - 56, cx + 56, cy + 56, '#f1f5f9', 6)
-      g.drawLine(cx + 56, cy - 56, cx - 56, cy + 56, '#f1f5f9', 6)
-      g.fillRect(cx - 28, cy - 36, 56, 72, ACCENT_VIOLET)
-      g.drawCircle(cx - 56, cy - 56, 26, ACCENT_CYAN, false, 5)
-      g.drawCircle(cx + 56, cy - 56, 26, ACCENT_CYAN, false, 5)
-      g.drawCircle(cx - 56, cy + 56, 26, ACCENT_CYAN, false, 5)
-      g.drawCircle(cx + 56, cy + 56, 26, ACCENT_CYAN, false, 5)
+      // Slim header bar: LNK//02 + concentric status dot
+      drawCornerBrackets(g, 76, 162, 342, 82, 18, ACCENT_VIOLET_SOFT, 3)
+      g.drawMonoText('LNK//02', 112, 186, ACCENT_VIOLET_SOFT, 5)
+      g.drawCircle(892, 203, 28, '#283a5e', false, 2)
+      g.drawCircle(892, 203, 10, ACCENT_CYAN, false, 3)
+      g.drawLine(76, 282, 948, 282, '#1f2e4a', 2)
 
-      g.fillRect(36, 654, 440, 146, '#12192e')
-      g.drawMonoText('SYNC 84%', 62, 682, '#f1f5f9', 4)
-      for (let i = 0; i < 16; i++) {
-        g.fillRect(62 + i * 24, 738, 16, 36, i < 13 ? ACCENT_VIOLET_SOFT : '#1e2c48')
+      // Center precision REMOTE joystick / gimbal dial (ref: 82s bottom row!)
+      const cx = 512
+      const cy = 790
+      drawDotRing(g, cx, cy, 386, 60, 4, '#cbd5e1')
+      g.drawCircle(cx, cy, 324, '#243554', false, 2)
+      // 4 segmented cardinal control arcs (N / E / S / W)
+      g.drawArc(cx, cy, 294, -Math.PI * 0.70, -Math.PI * 0.30, ACCENT_CYAN, 4)
+      g.drawArc(cx, cy, 294, -Math.PI * 0.20, Math.PI * 0.20, ACCENT_VIOLET_SOFT, 4)
+      g.drawArc(cx, cy, 294, Math.PI * 0.30, Math.PI * 0.70, ACCENT_CYAN, 4)
+      g.drawArc(cx, cy, 294, Math.PI * 0.80, Math.PI * 1.20, ACCENT_VIOLET_SOFT, 4)
+      // Tiny cardinal tick marks
+      g.drawTicks(cx, cy, 240, 272, 12, '#5a729e', 2)
+      g.drawCircle(cx, cy, 168, '#20304d', false, 2)
+
+      // Minimal wireframe X-drone icon inside center gimbal ring
+      g.drawLine(cx - 86, cy - 86, cx + 86, cy + 86, '#e2e8f0', 4)
+      g.drawLine(cx + 86, cy - 86, cx - 86, cy + 86, '#e2e8f0', 4)
+      drawCornerBrackets(g, cx - 36, cy - 44, 72, 88, 16, ACCENT_VIOLET_SOFT, 3)
+      for (const [rx, ry] of [
+        [cx - 86, cy - 86],
+        [cx + 86, cy - 86],
+        [cx - 86, cy + 86],
+        [cx + 86, cy + 86],
+      ]) {
+        g.drawCircle(rx, ry, 40, ACCENT_CYAN, false, 3)
+        g.drawCircle(rx, ry, 10, '#7c92b8', false, 2)
       }
-      g.fillRect(36, 870, 440, 108, ACCENT_VIOLET)
-      g.drawMonoText('LAUNCH', 138, 906, '#ffffff', 5)
+
+      // Micro dual status columns (ref: 82s DF-3 / VRS)
+      g.drawLine(76, 1252, 948, 1252, '#1f2e4a', 2)
+      g.drawMonoText('DF-3', 96, 1286, ACCENT_CYAN, 4)
+      g.drawMonoText('LINK OK', 96, 1344, '#94a3b8', 3)
+      g.drawLine(512, 1278, 512, 1384, '#22314f', 2)
+      g.drawMonoText('VRS-2', 554, 1286, ACCENT_VIOLET_SOFT, 4)
+      g.drawMonoText('GPS 18', 554, 1344, '#94a3b8', 3)
+
+      // Clean single-bar SYNC 84% readout (ref: 82s STATUS RP)
+      drawChamferTab(g, 76, 1456, 124, 6, ACCENT_CYAN)
+      drawCornerBrackets(g, 76, 1466, 872, 186, 26, '#3e547d', 2)
+      g.drawMonoText('SYNC 84%', 118, 1506, '#e2e8f0', 5)
+      g.drawLine(118, 1592, 902, 1592, '#22314f', 4)
+      g.drawLine(118, 1592, 774, 1592, ACCENT_CYAN, 6)
+      g.drawCircle(774, 1592, 10, '#0a0f1c', true)
+      g.drawCircle(774, 1592, 10, ACCENT_VIOLET_SOFT, false, 3)
+
+      // Hollow corner-bracket LAUNCH button (ref: 82s STAR)
+      drawCornerBrackets(g, 76, 1756, 872, 176, 36, ACCENT_VIOLET_SOFT, 4)
+      g.drawLine(132, 1844, 212, 1844, ACCENT_VIOLET_SOFT, 2)
+      g.drawMonoText('LAUNCH', 300, 1814, '#ede9fe', 8)
+      g.drawLine(812, 1844, 892, 1844, ACCENT_VIOLET_SOFT, 2)
     })
   )
 }
 
 function buildTacticalChipTexture(tracker: ResourceTracker, violetMode: boolean): THREE.Texture {
   return configureCrispTexture(
-    createProceduralGraphic(tracker, 256, 320, g => {
-      g.clear('#0c1020')
+    createProceduralGraphic(tracker, 512, 640, g => {
+      g.clear('#0a0f1c')
       const col = violetMode ? ACCENT_VIOLET_SOFT : ACCENT_CYAN
-      g.strokeRect(6, 6, 244, 308, col, 4)
-      g.fillRect(6, 6, 244, 44, col)
-      g.drawMonoText(violetMode ? 'VEC' : 'RF', 26, 17, '#0c1020', 3)
+
+      // SpyHunter chamfered folder-tab card (ref: 103s RND 002.3 / MEMORY TS7)
+      drawChamferTab(g, 28, 18, 148, 8, col)
+      drawCornerBrackets(g, 24, 30, 464, 586, 32, '#475f8c', 2)
+      g.drawLine(24, 114, 488, 114, '#22314f', 2)
+      g.drawMonoText(violetMode ? 'VEC // 02' : 'RF // 03', 52, 54, col, 4)
+      g.drawCircle(446, 72, 10, col, false, 2)
+
+      drawPlusLattice(g, 64, 156, 384, 320, 96, 5, '#18243d')
+
       if (violetMode) {
-        g.drawCircle(128, 180, 76, '#26395c', false, 3)
-        g.drawLine(48, 248, 112, 136, ACCENT_VIOLET_SOFT, 6)
-        g.drawLine(112, 136, 188, 184, ACCENT_CYAN, 6)
-        g.drawLine(188, 184, 208, 96, ACCENT_CYAN, 6)
-        g.drawCircle(112, 136, 12, ACCENT_VIOLET, true)
-        g.drawCircle(188, 184, 12, ACCENT_CYAN, true)
+        // Mini tactical vector map card (ref: 75s LOCATION RS-34)
+        drawCornerBrackets(g, 56, 148, 400, 296, 20, '#3e547d', 2)
+        g.drawCircle(256, 296, 102, '#223352', false, 1)
+        g.drawLine(98, 402, 204, 246, ACCENT_VIOLET_SOFT, 3)
+        g.drawLine(204, 246, 336, 314, ACCENT_CYAN, 3)
+        g.drawLine(336, 314, 406, 198, ACCENT_CYAN, 3)
+        drawDiamondNode(g, 204, 246, 14, ACCENT_VIOLET_SOFT, '#0a0f1c', 2)
+        drawDiamondNode(g, 336, 314, 14, ACCENT_CYAN, '#0a0f1c', 2)
+
+        // Two micro telemetry rows below mini map
+        g.drawLine(56, 486, 456, 486, '#1f2e4a', 1)
+        g.drawMonoText('WP', 56, 508, '#647aa3', 3)
+        g.drawMonoText('05 / 05', 228, 508, '#e2e8f0', 3)
+        g.drawMonoText('HDG', 56, 558, '#647aa3', 3)
+        g.drawMonoText('270 DEG', 228, 558, col, 3)
       } else {
-        ;[64, 132, 96, 172, 120, 148].forEach((h, i) => {
-          g.fillRect(32 + i * 32, 276 - h, 20, h, i === 3 ? ACCENT_VIOLET_SOFT : ACCENT_CYAN)
+        // 3 stacked rotary signal gauges + thin RSSI scale (ref: 75s RT-3/5/7 & 82s VERIFI)
+        const items = [
+          { label: 'TX', val: '24 DBM', deg: 14, c: ACCENT_CYAN },
+          { label: 'RX', val: '-52 DB', deg: 42, c: ACCENT_VIOLET_SOFT },
+        ]
+        items.forEach((it, idx) => {
+          const gy = 224 + idx * 144
+          drawRotaryGauge(g, 134, gy, 54, it.deg, it.c)
+          g.drawMonoText(it.label, 232, gy - 26, '#e2e8f0', 4)
+          g.drawMonoText(it.val, 232, gy + 14, it.c, 3)
+          g.drawLine(56, gy + 74, 456, gy + 74, '#1b2842', 1)
+        })
+        // Bottom thin horizontal signal bars
+        const bars = [0.82, 0.66, 0.90]
+        bars.forEach((frac, i) => {
+          const by = 488 + i * 34
+          g.drawLine(56, by, 456, by, '#20304d', 3)
+          g.drawLine(56, by, 56 + Math.round(400 * frac), by, i === 1 ? ACCENT_VIOLET_SOFT : ACCENT_CYAN, 4)
         })
       }
-      g.drawLine(24, 290, 232, 290, col, 3)
     })
   )
 }

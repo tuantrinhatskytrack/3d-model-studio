@@ -1,4 +1,7 @@
 import type { ObjectDefinition } from '../core/types.ts'
+import { holographicEarthGlobeDefinition } from './holographic-earth-globe.ts'
+import { isobarContourSphereDefinition } from './isobar-contour-sphere.ts'
+import { holographicEarthGlobeFrostedDefinition } from './holographic-earth-globe-frosted.ts'
 import { aiComputeCubeDefinition } from './ai-compute-cube.ts'
 import { companionBotDefinition } from './companion-bot.ts'
 import { droneFlightPathDefinition } from './drone-flight-path.ts'
@@ -29,6 +32,9 @@ import { skytrackPipelineZigzagDefinition } from './skytrack-pipeline-zigzag.ts'
 import { topoDioramaDefinition } from './topo-diorama.ts'
 
 export const OBJECT_REGISTRY: ObjectDefinition[] = [
+  holographicEarthGlobeFrostedDefinition,
+  holographicEarthGlobeDefinition,
+  isobarContourSphereDefinition,
   platformMissionDeckDefinition,
   platformMissionDeckClassicDefinition,
   skytrackPipelineFrostedRefDefinition,

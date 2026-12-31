@@ -435,6 +435,119 @@ interface ManagedMeshRecord {
   pbrMaterial: THREE.Material | THREE.Material[]
   edgeOverlay?: LineSegments2
   hullOverlay?: THREE.Mesh
+  techTextureMat?: THREE.ShaderMaterial
+  techTextureIsOverlay?: boolean
+}
+
+type OpaqueTextureBgKind = 'none' | 'light-bg' | 'dark-bg'
+
+function classifyOpaqueTexture(tex: THREE.Texture): OpaqueTextureBgKind {
+  try {
+    const canvas = tex.image as HTMLCanvasElement | undefined
+    if (!canvas?.width || !canvas.height || typeof canvas.getContext !== 'function') return 'none'
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return 'none'
+
+    let opaque = 0
+    let light = 0
+    let dark = 0
+    for (let row = 0; row < 5; row++) {
+      const y = Math.floor(((row + 0.5) * canvas.height) / 5)
+      for (let col = 0; col < 5; col++) {
+        const x = Math.floor(((col + 0.5) * canvas.width) / 5)
+        const [r, g, b, a] = ctx.getImageData(x, y, 1, 1).data
+        if (a >= 245) opaque++
+        const luma = 0.299 * r + 0.587 * g + 0.114 * b
+        if (luma >= 160) light++
+        if (luma <= 95) dark++
+      }
+    }
+    if (opaque !== 25) return 'none'
+    if (light >= 15) return 'light-bg'
+    if (dark >= 15) return 'dark-bg'
+    return 'none'
+  } catch {
+    // Canvas pixel reads can fail for cross-origin textures.
+    return 'none'
+  }
+}
+
+function createTechnicalTextureMaterial(
+  srcMat: THREE.MeshStandardMaterial,
+  tex: THREE.Texture,
+  isOverlay: boolean,
+  invertDarkBg: boolean,
+  tracker: ResourceTracker
+): THREE.ShaderMaterial {
+  tex.updateMatrix()
+  const matName = (srcMat.name || '').toLowerCase()
+  const isFlatDecal = matName.includes('decal') || matName.includes('plate')
+  const isEmissiveScreen =
+    invertDarkBg ||
+    matName.includes('screen') ||
+    matName.includes('display') ||
+    matName.includes('chip')
+  const mat = new THREE.ShaderMaterial({
+    name: isOverlay ? 'studio-tech-texture-overlay' : 'studio-tech-texture-duotone',
+    transparent: isOverlay,
+    depthTest: true,
+    depthWrite: !isOverlay,
+    side: isFlatDecal ? srcMat.side : THREE.FrontSide,
+    polygonOffset: true,
+    polygonOffsetFactor: isOverlay ? -1.5 : 2.5,
+    polygonOffsetUnits: isOverlay ? -2.0 : 5.0,
+    toneMapped: false,
+    uniforms: {
+      uMap: { value: tex },
+      uUvTransform: { value: tex.matrix.clone() },
+      uInkColor: { value: new THREE.Color('#111827') },
+      uPaperColor: { value: new THREE.Color('#f8fafc') },
+      uIsOverlay: { value: isOverlay ? 1.0 : 0.0 },
+      uBgVisible: { value: 1.0 },
+      uBgOpacity: { value: 1.0 },
+      uInvertLuma: { value: isEmissiveScreen ? 1.0 : 0.0 },
+    },
+    vertexShader: /* glsl */ `
+      uniform mat3 uUvTransform;
+      varying vec2 vUv;
+      void main() {
+        vUv = (uUvTransform * vec3(uv, 1.0)).xy;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uMap;
+      uniform vec3 uInkColor;
+      uniform vec3 uPaperColor;
+      uniform float uIsOverlay;
+      uniform float uBgVisible;
+      uniform float uBgOpacity;
+      uniform float uInvertLuma;
+      varying vec2 vUv;
+
+      void main() {
+        vec4 texel = texture2D(uMap, vUv);
+        float luma = dot(texel.rgb, vec3(0.299, 0.587, 0.114));
+        if (uIsOverlay > 0.5) {
+          float inkAlpha = texel.a * 0.94;
+          if (inkAlpha < 0.03) discard;
+          gl_FragColor = vec4(uInkColor, inkAlpha);
+        } else {
+          float t = smoothstep(0.18, 0.68, luma);
+          if (uInvertLuma > 0.5) {
+            t = 1.0 - t;
+          }
+          float inkStrength = 1.0 - t;
+          float bgAlpha = uBgVisible > 0.5 ? uBgOpacity : 0.0;
+          float finalAlpha = max(inkStrength, bgAlpha);
+          if (finalAlpha < 0.03) discard;
+          vec3 col = mix(uPaperColor, uInkColor, inkStrength / max(finalAlpha, 1e-4));
+          gl_FragColor = vec4(col, finalAlpha);
+        }
+      }
+    `,
+  })
+  return tracker.m(mat)
 }
 
 interface GuideLineRecord {
@@ -454,6 +567,12 @@ export interface StudioAssemblyController {
   getEdgeDetail: () => number
   setCreases: (percent: number) => void
   getCreases: () => number
+  setTextureDetailsVisible: (visible: boolean) => void
+  getTextureDetailsVisible: () => boolean
+  setTextureBgVisible: (visible: boolean) => void
+  getTextureBgVisible: () => boolean
+  setTextureBgOpacity: (percent: number) => void
+  getTextureBgOpacity: () => number
   setExplodeFactor: (factor01: number) => void
   setDashedGuidesVisible: (visible: boolean) => void
   setPartVisibility: (visibleMap: Record<string, boolean>) => void
@@ -702,6 +821,9 @@ export function createStudioAssemblyController(
   let currentMode: StudioRenderMode = 'pbr'
   let currentExplode = 0
   let guidesToggle = true
+  let textureDetailsVisible = true
+  let textureBgVisible = true
+  let textureBgOpacityPercent = 100
   let partVisMap: Record<string, boolean> = {}
   parts.forEach(p => {
     partVisMap[p.id] = true
@@ -779,11 +901,63 @@ export function createStudioAssemblyController(
         }
 
         item.mesh.visible = true
-        item.mesh.renderOrder = 0
-        if (item.role === 'transparent-shell' || item.role === 'wireframe-detail') {
-          item.mesh.material = transparentPassMat
+        const srcMat = !Array.isArray(item.pbrMaterial)
+          ? (item.pbrMaterial as THREE.MeshStandardMaterial)
+          : undefined
+        const srcTex = srcMat ? (srcMat.map ?? srcMat.emissiveMap ?? null) : null
+        const useTechTex = textureDetailsVisible && srcMat !== undefined && srcTex !== null
+
+        if (useTechTex && srcMat && srcTex) {
+          let isOverlay = item.techTextureIsOverlay
+          let invertDarkBg = false
+          if (isOverlay === undefined || item.techTextureMat?.uniforms.uMap.value !== srcTex) {
+            const matName = (srcMat.name || '').toLowerCase()
+            const bgKind = classifyOpaqueTexture(srcTex)
+            invertDarkBg = bgKind === 'dark-bg'
+            const isOpaqueGraphic = matName.includes('helipad') || bgKind !== 'none'
+            isOverlay =
+              !isOpaqueGraphic &&
+              (srcMat.transparent ||
+                item.role === 'transparent-shell' ||
+                item.role === 'wireframe-detail')
+          }
+          if (!item.techTextureMat || item.techTextureIsOverlay !== isOverlay) {
+            item.techTextureMat = createTechnicalTextureMaterial(
+              srcMat,
+              srcTex,
+              isOverlay,
+              invertDarkBg,
+              overlayTracker
+            )
+            item.techTextureIsOverlay = isOverlay
+          } else {
+            srcTex.updateMatrix()
+            item.techTextureMat.uniforms.uMap.value = srcTex
+            item.techTextureMat.uniforms.uUvTransform.value.copy(srcTex.matrix)
+          }
+          const isBp = currentMode === 'blueprint'
+          const mat = item.techTextureMat
+          mat.uniforms.uInkColor.value.set(isBp ? '#2563eb' : '#111827')
+          mat.uniforms.uPaperColor.value.set(isBp ? '#f8fafc' : '#f1f5f9')
+          mat.uniforms.uBgVisible.value = textureBgVisible ? 1.0 : 0.0
+          mat.uniforms.uBgOpacity.value = THREE.MathUtils.clamp(textureBgOpacityPercent, 0, 100) / 100
+          if (!isOverlay) {
+            const wantTransparent = !textureBgVisible || textureBgOpacityPercent < 100
+            if (mat.transparent !== wantTransparent) {
+              mat.transparent = wantTransparent
+              mat.depthWrite = !wantTransparent
+              mat.needsUpdate = true
+            }
+          }
+          item.mesh.material = mat
+          item.mesh.renderOrder = mat.transparent ? 1 : 0
         } else {
-          item.mesh.material = currentMode === 'outline' ? celMat : blueprintHlrMat
+          item.mesh.renderOrder = 0
+          if (item.role === 'transparent-shell' || item.role === 'wireframe-detail') {
+            item.mesh.material = transparentPassMat
+          } else {
+            item.mesh.material = currentMode === 'outline' ? celMat : blueprintHlrMat
+          }
         }
         if (item.edgeOverlay) {
           item.edgeOverlay.visible = currentCreases > 0 && !item.edgeOverlay.userData.__emptyEdges
@@ -836,6 +1010,27 @@ export function createStudioAssemblyController(
       applyModeMaterials()
     },
     getCreases: () => currentCreases,
+    setTextureDetailsVisible: visible => {
+      const next = Boolean(visible)
+      if (next === textureDetailsVisible) return
+      textureDetailsVisible = next
+      if (currentMode !== 'pbr') applyModeMaterials()
+    },
+    getTextureDetailsVisible: () => textureDetailsVisible,
+    setTextureBgVisible: visible => {
+      const next = Boolean(visible)
+      if (next === textureBgVisible) return
+      textureBgVisible = next
+      if (currentMode !== 'pbr') applyModeMaterials()
+    },
+    getTextureBgVisible: () => textureBgVisible,
+    setTextureBgOpacity: percent => {
+      const next = THREE.MathUtils.clamp(percent, 0, 100)
+      if (next === textureBgOpacityPercent) return
+      textureBgOpacityPercent = next
+      if (currentMode !== 'pbr') applyModeMaterials()
+    },
+    getTextureBgOpacity: () => textureBgOpacityPercent,
     setExplodeFactor: factor01 => {
       currentExplode = THREE.MathUtils.clamp(factor01, 0, 1)
       // Reset to rest positions first so world-space conversions stay deterministic

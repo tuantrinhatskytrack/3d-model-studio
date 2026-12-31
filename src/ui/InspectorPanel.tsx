@@ -39,6 +39,12 @@ interface InspectorPanelProps {
   onEdgeDetailPercentChange: (value: number) => void
   creasesPercent: number
   onCreasesPercentChange: (value: number) => void
+  textureDetailsVisible: boolean
+  onTextureDetailsVisibleChange: (value: boolean) => void
+  textureBgVisible: boolean
+  onTextureBgVisibleChange: (value: boolean) => void
+  textureBgOpacityPercent: number
+  onTextureBgOpacityPercentChange: (value: number) => void
   dashedGuidesVisible: boolean
   onDashedGuidesVisibleChange: (value: boolean) => void
   calloutsVisible: boolean
@@ -84,6 +90,12 @@ export function InspectorPanel({
   onEdgeDetailPercentChange,
   creasesPercent,
   onCreasesPercentChange,
+  textureDetailsVisible,
+  onTextureDetailsVisibleChange,
+  textureBgVisible,
+  onTextureBgVisibleChange,
+  textureBgOpacityPercent,
+  onTextureBgOpacityPercentChange,
   dashedGuidesVisible,
   onDashedGuidesVisibleChange,
   calloutsVisible,
@@ -144,6 +156,42 @@ export function InspectorPanel({
               }
               ariaLabel="Creases percent"
             />
+
+            <FieldRoot orientation="horizontal" className="flex-row items-center gap-2">
+              <FieldLabel className="flex items-center gap-2 text-sm font-normal text-foreground">
+                <Switch
+                  checked={textureDetailsVisible}
+                  onCheckedChange={onTextureDetailsVisibleChange}
+                >
+                  <SwitchThumb />
+                </Switch>
+                Texture details
+              </FieldLabel>
+            </FieldRoot>
+
+            {textureDetailsVisible && (
+              <FieldRoot orientation="horizontal" className="flex-row items-center gap-2">
+                <FieldLabel className="flex items-center gap-2 text-sm font-normal text-foreground">
+                  <Switch checked={textureBgVisible} onCheckedChange={onTextureBgVisibleChange}>
+                    <SwitchThumb />
+                  </Switch>
+                  Texture background
+                </FieldLabel>
+              </FieldRoot>
+            )}
+
+            {textureDetailsVisible && textureBgVisible && (
+              <LabeledSlider
+                label="Background opacity"
+                value={textureBgOpacityPercent}
+                min={0}
+                max={100}
+                step={1}
+                onChange={onTextureBgOpacityPercentChange}
+                formatValue={(next) => !textureBgVisible ? 'Off' : `${next}%`}
+                ariaLabel="Texture background opacity percent"
+              />
+            )}
           </>
         ) : null}
 

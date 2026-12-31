@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Studio material preview renderer</title>
+  </head>
+  <body>
+    <pre id="material-preview-result">rendering</pre>
+    <script type="module">
+      import * as THREE from 'three'
+      import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+      import { createMaterialSlotManager, MATERIAL_PRESET_DEFAULTS } from '../src/core/materials.ts'
+
+      function renderMaterialPreviews() {
+        const palette = {
+          'brushed-silver': '#c8d2e2',
+          'anodized-aluminum': '#3d4859',
+          chrome: '#d8dde4',
+          brass: '#d4a13e',
+          'cast-iron': '#333840',
+          'raw-steel': '#8f99a8',
+          'carbon-fiber': '#364451',
+          'matte-polymer': '#596779',
+          'gloss-polymer': '#7354d7',
+          'tpu-rubber': '#181a1f',
+          'coated-glass': '#4d9bc4',
+          'clear-glass': '#8f9bad',
+          ceramic: '#9fc3b0',
+          'natural-wood': '#95683c',
+          'woven-fabric': '#62738a',
+          leather: '#633d28',
+          'emissive-display': '#1769aa',
+          'emissive-led': '#ff4d2d',
+        }
+
+        const presetIds = Object.keys(MATERIAL_PRESET_DEFAULTS)
+        const missingColors = presetIds.filter(id => !palette[id])
+        if (missingColors.length) throw new Error(`Missing representative colors for ${missingColors.join(', ')}`)
+
+        const renderer = new THREE.WebGLRenderer({
+          antialias: true,
+          alpha: true,
+          premultipliedAlpha: false,
+          preserveDrawingBuffer: true,
+        })
+        renderer.setPixelRatio(1)
+        renderer.setSize(128, 128, false)
+        renderer.outputColorSpace = THREE.SRGBColorSpace
+        renderer.toneMapping = THREE.ACESFilmicToneMapping
+        renderer.toneMappingExposure = 1.2
+        renderer.setClearColor(0x000000, 0)
+
+        const scene = new THREE.Scene()
+        scene.background = null
+        const pmrem = new THREE.PMREMGenerator(renderer)
+        pmrem.compileEquirectangularShader()
+        const room = new RoomEnvironment()
+        scene.environment = pmrem.fromScene(room, 0.04).texture
+        scene.environmentIntensity = 1.15
+        scene.add(new THREE.AmbientLight(0xffffff, 0.78))
+        scene.add(new THREE.HemisphereLight(0xffffff, 0xdbeafe, 0.72))
+
+        const key = new THREE.DirectionalLight(0xffffff, 2.0)
+        key.position.set(1.2, 2.2, 1.1)
+        scene.add(key)
+        const fill = new THREE.DirectionalLight(0xe0f2fe, 0.85)
+        fill.position.set(-1.3, 1.1, -1.0)
+        scene.add(fill)
+        const rim = new THREE.DirectionalLight(0xffffff, 0.7)
+        rim.position.set(-1.5, 1.7, -1.8)
+        scene.add(rim)
+
+        const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 10)
+        camera.position.set(1.7, 1.1, 2.4)
+        camera.lookAt(0, 0, 0)
+
+        const spec = {
+          id: 'material-preview',
+          label: 'PBR preset preview',
+          preset: 'matte-polymer',
+          color: '#64748b',
+          grainScale: 4,
+        }
+        const manager = createMaterialSlotManager([spec])
+        const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.86, 96, 72), manager.get(spec.id))
+        scene.add(sphere)
+
+        const previews = []
+        for (const preset of presetIds) {
+          const grainScale = preset === 'carbon-fiber' ? 1 : preset === 'woven-fabric' ? 2 : 4
+          manager.applyOverrides({ [spec.id]: { preset, color: palette[preset], grainScale } })
+          renderer.render(scene, camera)
+          previews.push({
+            id: preset,
+            dataUrl: renderer.domElement.toDataURL('image/png'),
+          })
+        }
+
+        manager.dispose()
+        sphere.geometry.dispose()
+        scene.environment?.dispose()
+        pmrem.dispose()
+        room.dispose()
+        renderer.dispose()
+        const result = document.querySelector('#material-preview-result')
+        result.textContent = JSON.stringify(previews)
+        document.body.dataset.ready = 'true'
+      }
+
+      try {
+        renderMaterialPreviews()
+      } catch (error) {
+        const result = document.querySelector('#material-preview-result')
+        result.textContent = JSON.stringify({ error: error instanceof Error ? error.stack : String(error) })
+        document.body.dataset.ready = 'error'
+      }
+    </script>
+  </body>
+</html>

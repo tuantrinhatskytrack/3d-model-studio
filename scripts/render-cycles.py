@@ -354,14 +354,55 @@ def setup_softbox_rig(scene: Any, ctr_b: Vector, r: float) -> None:
     )
 
 
+def composite_ground_shadow(nt: Any, layers: Any) -> Any:
+    """Combine the isolated Cycles catcher under the untouched foreground."""
+    def node(kind: str, inputs: dict[Any, Any], **props: Any) -> Any:
+        n = nt.nodes.new(kind)
+        for key, value in props.items():
+            setattr(n, key, value)
+        for key, value in inputs.items():
+            if isinstance(value, bpy.types.NodeSocket):
+                nt.links.new(value, n.inputs[key])
+            else:
+                n.inputs[key].default_value = value
+        return n
+
+    # Camera-space falloff keeps the outer penumbra clear of all four output
+    # edges, independent of lens, aspect ratio, and turntable orientation.
+    catcher = layers.outputs["Shadow Catcher"]
+    uv = node("CompositorNodeImageCoordinates", {"Image": catcher}).outputs["Normalized"]
+    radius = node("ShaderNodeVectorMath", {
+        0: uv, 1: (0.5, 0.5, 0),
+    }, operation="DISTANCE").outputs["Value"]
+    # Soften the shadow elliptically, preserving the contact region and a
+    # fully clear rim. Never attenuate foreground pixels or move the camera.
+    weight = node("ShaderNodeMapRange", {
+        "Value": radius, "From Min": 0.36, "From Max": 0.485,
+        "To Min": 1.0, "To Max": 0.0,
+    }, interpolation_type="SMOOTHERSTEP", clamp=True).outputs[0]
+    opacity = node("ShaderNodeMath", {0: 1.0, 1: catcher}, operation="SUBTRACT", use_clamp=True).outputs[0]
+    alpha = node("ShaderNodeMath", {0: opacity, 1: weight}, operation="MULTIPLY").outputs[0]
+    shadow = node("CompositorNodeSetAlpha", {"Image": (0, 0, 0, 1), "Alpha": alpha}).outputs[0]
+    return node("CompositorNodeAlphaOver", {
+        "Background": shadow, "Foreground": layers.outputs["Image"],
+    }).outputs[0]
+
+
 def setup_optional_glow(scene: Any) -> bool:
-    """Opt-in subtle FOG_GLOW compositor pass (Blender 5.2 compositing_node_group first)."""
+    """Standalone deck export scripts use the unmodified glow-only path."""
+    return setup_compositor(scene, enable_glow=True)
+
+
+def setup_compositor(
+    scene: Any, *, enable_glow: bool, ground_shadow: bool = False,
+    transparent_bg: bool = True, backdrop_hex: str = "#eef0f4",
+) -> bool:
     try:
         scene.render.use_compositing = True
         if hasattr(scene, "compositing_node_group"):
             nt = scene.compositing_node_group
             if nt is None:
-                nt = bpy.data.node_groups.new("CyclesGlowCompositor", "CompositorNodeTree")
+                nt = bpy.data.node_groups.new("CyclesStudioCompositor", "CompositorNodeTree")
                 scene.compositing_node_group = nt
         elif hasattr(scene, "node_tree"):
             if hasattr(scene, "use_nodes"):
@@ -377,22 +418,31 @@ def setup_optional_glow(scene: Any) -> bool:
         rl = nt.nodes.new("CompositorNodeRLayers")
         rl.location = (-320, 0)
 
-        glare = nt.nodes.new("CompositorNodeGlare")
-        glare.location = (0, 0)
-        for sock_name, val in (
-            ("Type", "Fog Glow"),
-            ("Quality", "High"),
-            ("Threshold", 0.9),
-            ("Size", 0.32),
-            ("Strength", 0.16),
-            ("Saturation", 1.15),
-        ):
-            sock = glare.inputs.get(sock_name)
-            if sock is not None and not sock.is_linked:
-                try:
-                    sock.default_value = val
-                except Exception:
-                    pass
+        source = composite_ground_shadow(nt, rl) if ground_shadow else rl.outputs["Image"]
+        if not transparent_bg:
+            backdrop = nt.nodes.new("CompositorNodeAlphaOver")
+            backdrop.inputs["Background"].default_value = hex_to_linear_rgba(backdrop_hex)
+            nt.links.new(source, backdrop.inputs["Foreground"])
+            source = backdrop.outputs["Image"]
+        if enable_glow:
+            glare = nt.nodes.new("CompositorNodeGlare")
+            glare.location = (0, 0)
+            for sock_name, val in (
+                ("Type", "Fog Glow"),
+                ("Quality", "High"),
+                ("Threshold", 0.9),
+                ("Size", 0.32),
+                ("Strength", 0.16),
+                ("Saturation", 1.15),
+            ):
+                sock = glare.inputs.get(sock_name)
+                if sock is not None and not sock.is_linked:
+                    try:
+                        sock.default_value = val
+                    except Exception:
+                        pass
+            nt.links.new(source, glare.inputs["Image"])
+            source = glare.outputs["Image"]
 
         try:
             comp = nt.nodes.new("NodeGroupOutput")
@@ -405,17 +455,12 @@ def setup_optional_glow(scene: Any) -> bool:
             comp.location = (320, 0)
             out_sock = comp.inputs.get("Image")
 
-        rl_img = rl.outputs.get("Image")
-        gl_in = glare.inputs.get("Image")
-        gl_out = glare.outputs.get("Image")
-        if rl_img is None or gl_in is None or gl_out is None or out_sock is None:
-            raise RuntimeError("Required compositor sockets missing")
-
-        nt.links.new(rl_img, gl_in)
-        nt.links.new(gl_out, out_sock)
-        print("[cycles] glow compositor enabled (Blender 5.2 Fog Glow)", flush=True)
+        nt.links.new(source, out_sock)
+        print(f"[cycles] compositor groundShadow={ground_shadow} glow={enable_glow}", flush=True)
         return True
     except Exception as exc:
+        if ground_shadow or not transparent_bg:
+            raise
         scene.render.use_compositing = False
         print(f"[cycles] glow compositor skipped: {exc}", flush=True)
         return False
@@ -568,12 +613,30 @@ EXACT_MATERIAL_VALUES: dict[str, dict[str, float]] = {
         "Coat Weight": 0.38,
         "Emission Strength": 0.0,
     },
+    "globe-core": {
+        "Transmission Weight": 0.20,
+        "Roughness": 0.10,
+        "IOR": 1.48,
+        "Coat Weight": 0.72,
+        "Coat Roughness": 0.04,
+        "Specular IOR Level": 0.65,
+    },
+    "globe-glass": {
+        "Transmission Weight": 0.90,
+        "Roughness": 0.035,
+        "IOR": 1.08,
+        "Coat Weight": 1.0,
+        "Coat Roughness": 0.02,
+        "Specular IOR Level": 0.70,
+    },
 }
 
 EXACT_EMISSIVE_RULES: dict[str, dict[str, Any]] = {
     "rail-led-cyan": {"link_base": True, "values": {"Emission Strength": 1.35}},
     "rail-led-violet": {"link_base": True, "values": {"Emission Strength": 1.65}},
     "drone-led-green": {"link_base": True, "values": {"Emission Strength": 1.3}},
+    "globe-atlas": {"link_base": True, "values": {"Emission Strength": 1.85, "Roughness": 0.22}},
+    "globe-cage": {"link_base": True, "values": {"Emission Strength": 1.45}},
     "stream-violet": {
         "link_base": True,
         "values": {"Emission Strength": 1.15, "Coat Weight": 0.72, "Roughness": 0.12},
@@ -636,7 +699,23 @@ def upgrade_materials() -> int:
                     linked_sockets,
                     skipped_sockets,
                 )
-            if exact_id in ("platform-frosted-shell", "bezel-frosted-glass", "mouse-frosted-shell"):
+            elif exact_id == "globe-core":
+                _apply_sock(
+                    bsdf,
+                    "Base Color",
+                    hex_to_linear_rgba("#041d46"),
+                    linked_sockets,
+                    skipped_sockets,
+                )
+            elif exact_id == "globe-glass":
+                _apply_sock(
+                    bsdf,
+                    "Base Color",
+                    hex_to_linear_rgba("#d8f0ff"),
+                    linked_sockets,
+                    skipped_sockets,
+                )
+            if exact_id in ("platform-frosted-shell", "bezel-frosted-glass", "mouse-frosted-shell", "globe-core", "globe-glass"):
                 attach_transparent_shadow_ray(nt, bsdf)
                 linked_sockets.append("ShadowRay:Transparent")
             if bsdf.inputs.get("Base Color") is not None and bsdf.inputs["Base Color"].is_linked:
@@ -871,6 +950,7 @@ def main() -> None:
     backdrop_color = str(cfg.get("backdropColor") or "#eef0f4")
     exposure = clamp_float(cfg.get("exposure"), 0.0, -5.0, 5.0)
     transparent_bg = bool(cfg.get("transparentBg", False))
+    ground_shadow = cfg.get("groundShadow", True) is not False
     upgrade_frosted = bool(cfg.get("upgradeFrostedMaterials", True))
     enable_glow = cfg.get("enableGlow") is True
 
@@ -901,10 +981,18 @@ def main() -> None:
     r = max(0.08, float(raw_r)) if isinstance(raw_r, (int, float)) and raw_r > 0 else auto_r
 
     setup_world(scene, backdrop_color, transparent_bg)
-    add_studio_floor(scene, ctr_b, min_pt.z, r, transparent_bg)
+    # Composite the same clean backdrop in both modes, avoiding denoiser
+    # artifacts in the background and preserving the requested RGB/RGBA file.
+    scene.render.film_transparent = True
+    if ground_shadow:
+        scene.view_layers[0].cycles.use_pass_shadow_catcher = True
+        add_studio_floor(scene, ctr_b, min_pt.z, r, True)
     setup_softbox_rig(scene, ctr_b, r)
-    if enable_glow:
-        setup_optional_glow(scene)
+    if enable_glow or ground_shadow or not transparent_bg:
+        setup_compositor(
+            scene, enable_glow=enable_glow, ground_shadow=ground_shadow,
+            transparent_bg=transparent_bg, backdrop_hex=backdrop_color,
+        )
 
     upgraded_count = upgrade_materials() if upgrade_frosted else 0
     cam_obj, tgt_b = setup_camera(scene, cfg, ctr_b, r)

@@ -170,6 +170,7 @@ export interface CyclesRenderPayload {
   mode: CyclesMode
   frameCount: number
   transparent: boolean
+  groundShadow?: boolean
   signal?: AbortSignal
 }
 

@@ -42,6 +42,19 @@ const PRESET_OPTIONS: Array<SelectOption<MaterialPresetId>> = [
   { value: 'emissive-led', label: 'Emissive Status LED' }
 ]
 
+function renderPresetPreview (preset: MaterialPresetId) {
+  return (
+    <img
+      src={`./material-previews/${preset}.png`}
+      alt=''
+      width={24}
+      height={24}
+      className='size-6 shrink-0'
+      draggable={false}
+    />
+  )
+}
+
 interface FinishesTabProps {
   definition: ObjectDefinition
   slotOverrides: Record<string, MaterialSlotOverride>
@@ -114,6 +127,7 @@ export function FinishesTab ({
                     ariaLabel={`${slot.label} material preset`}
                     value={effective.preset}
                     options={PRESET_OPTIONS}
+                    renderPreview={renderPresetPreview}
                     onChange={preset => onSlotOverride(slot.id, { preset })}
                   />
                 </FieldRoot>

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { PanelImperativeHandle } from 'react-resizable-panels'
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from 'skytrack-ui/resizable'
 import { ToastProvider, useToastManager } from 'skytrack-ui/toast'
 import { MATERIAL_PRESET_DEFAULTS } from './core/materials.ts'
@@ -18,6 +19,7 @@ import { OBJECT_REGISTRY } from './objects/registry.ts'
 import type { StudioViewerProps } from './core/StudioViewer.tsx'
 import type { CameraAnglePreset } from './ui/CameraPresetControl.tsx'
 import { InspectorPanel, type SidebarTab } from './ui/InspectorPanel.tsx'
+import { ModelSidebar } from './ui/ModelSidebar.tsx'
 import { PublishSvgDialog } from './ui/PublishSvgDialog.tsx'
 import { StudioHeader } from './ui/StudioHeader.tsx'
 import { Toaster } from './ui/Toaster.tsx'
@@ -76,6 +78,8 @@ export function App() {
 function StudioApp() {
   const toast = useToastManager()
   const [selectedId, setSelectedId] = useState<string>(() => OBJECT_REGISTRY[0]?.id ?? '')
+  const selectedIdRef = useRef(selectedId)
+  selectedIdRef.current = selectedId
   const activeDef = useMemo(
     () => OBJECT_REGISTRY.find(d => d.id === selectedId) ?? OBJECT_REGISTRY[0],
     [selectedId]
@@ -170,17 +174,32 @@ function StudioApp() {
   const [explodePercent, setExplodePercent] = useState<number>(0)
   const [edgeDetailPercent, setEdgeDetailPercent] = useState<number>(50)
   const [creasesPercent, setCreasesPercent] = useState<number>(50)
+  const [textureDetailsVisible, setTextureDetailsVisible] = useState<boolean>(true)
+  const [textureBgVisible, setTextureBgVisible] = useState<boolean>(true)
+  const [textureBgOpacityPercent, setTextureBgOpacityPercent] = useState<number>(100)
   const [dashedGuidesVisible, setDashedGuidesVisible] = useState<boolean>(true)
   const [calloutsVisible, setCalloutsVisible] = useState<boolean>(false)
   const [exportFormat, setExportFormat] = useState<ExportFormat>('glb')
   const [bakeEdgeLines, setBakeEdgeLines] = useState<boolean>(false)
   const [exportExplodedPose, setExportExplodedPose] = useState<boolean>(true)
 
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(true)
+  const sidebarPanelRef = useRef<PanelImperativeHandle | null>(null)
+  const [inspectorOpen, setInspectorOpen] = useState<boolean>(true)
+  const inspectorPanelRef = useRef<PanelImperativeHandle | null>(null)
   const [sidebarTab, setSidebarTab] = useState<SidebarTab>('materials')
   const [hoveredPartId, setHoveredPartId] = useState<string | null>(null)
   const [exporting, setExporting] = useState<boolean>(false)
   const [exportError, setExportError] = useState<string | null>(null)
   const [publishDialogOpen, setPublishDialogOpen] = useState<boolean>(false)
+
+  const handleSelectObject = useCallback((objectId: string) => {
+    if (objectId === selectedIdRef.current) return
+    const nextDef = OBJECT_REGISTRY.find(def => def.id === objectId)
+    if (!nextDef) return
+    setObjState(loadObjectState(nextDef))
+    setSelectedId(objectId)
+  }, [])
   const [cyclesOpen, setCyclesOpen] = useState<boolean>(false)
   const [runningCyclesLabel, setRunningCyclesLabel] = useState<string | null>(null)
   const autoOpenedActiveRef = useRef<boolean>(false)
@@ -206,7 +225,7 @@ function StudioApp() {
         if (!autoOpenedActiveRef.current) {
           autoOpenedActiveRef.current = true
           if (job.objectId && OBJECT_REGISTRY.some(d => d.id === job.objectId)) {
-            setSelectedId(job.objectId)
+            handleSelectObject(job.objectId)
           }
           setCyclesOpen(true)
         }
@@ -222,14 +241,13 @@ function StudioApp() {
       cancelled = true
       window.clearInterval(timer)
     }
-  }, [cyclesOpen])
+  }, [cyclesOpen, handleSelectObject])
 
   const [partSummaries, setPartSummaries] = useState<Array<{ id: string; label: string }>>([])
   const [visibleParts, setVisibleParts] = useState<Record<string, boolean>>({})
 
   // Reload persisted overrides when switching active object
   useEffect(() => {
-    setObjState(loadObjectState(activeDef))
     setVisibleParts({})
     setExplodePercent(0)
   }, [activeDef.id])
@@ -403,6 +421,9 @@ function StudioApp() {
     explodePercent,
     edgeDetailPercent,
     creasesPercent,
+    textureDetailsVisible,
+    textureBgVisible,
+    textureBgOpacityPercent,
     dashedGuidesVisible,
     calloutsVisible,
     visibleParts,
@@ -422,12 +443,71 @@ function StudioApp() {
     },
   }
 
+  const handleToggleSidebar = useCallback(() => {
+    const panel = sidebarPanelRef.current
+    if (!panel) return
+    if (panel.isCollapsed()) {
+      panel.expand()
+    } else {
+      panel.collapse()
+    }
+  }, [])
+
+  const handleToggleInspector = useCallback(() => {
+    const panel = inspectorPanelRef.current
+    if (!panel) return
+    if (panel.isCollapsed()) {
+      panel.expand()
+    } else {
+      panel.collapse()
+    }
+  }, [])
+
+  useEffect(() => {
+    const handleWindowKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.repeat ||
+        event.isComposing ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.metaKey
+      ) {
+        return
+      }
+
+      const target = event.target
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable ||
+          target.closest('input, textarea, select, [role="textbox"], [contenteditable="true"], [contenteditable=""], [contenteditable="plaintext-only"]'))
+      ) {
+        return
+      }
+
+      const isBackslashKey = event.code === 'Backslash' || event.key === '\\' || event.key === '|'
+      if (!isBackslashKey) return
+
+      event.preventDefault()
+      if (event.shiftKey) {
+        handleToggleInspector()
+      } else {
+        handleToggleSidebar()
+      }
+    }
+
+    window.addEventListener('keydown', handleWindowKeyDown)
+    return () => window.removeEventListener('keydown', handleWindowKeyDown)
+  }, [handleToggleInspector, handleToggleSidebar])
+
   return (
     <div className="flex h-screen w-screen flex-col overflow-hidden bg-background text-foreground">
       <StudioHeader
-        objects={OBJECT_REGISTRY}
-        selectedId={activeDef.id}
-        onSelectObject={setSelectedId}
+        activeObject={activeDef}
+        sidebarOpen={sidebarOpen}
+        onToggleSidebar={handleToggleSidebar}
+        inspectorOpen={inspectorOpen}
+        onToggleInspector={handleToggleInspector}
         renderMode={renderMode}
         onRenderModeChange={handleSelectRenderMode}
         projectionMode={projectionMode}
@@ -469,7 +549,28 @@ function StudioApp() {
 
       <main className="min-h-0 flex-1">
         <ResizablePanelGroup orientation="horizontal" className="h-full">
-          <ResizablePanel defaultSize="76%" minSize="40%" className="min-w-0">
+          <ResizablePanel
+            id="model-library"
+            panelRef={sidebarPanelRef}
+            defaultSize="328px"
+            minSize="240px"
+            maxSize="540px"
+            collapsible
+            collapsedSize={0}
+            groupResizeBehavior="preserve-pixel-size"
+            onResize={(panelSize) => {
+              setSidebarOpen(panelSize.inPixels > 1)
+            }}
+            className="min-w-0"
+          >
+            <ModelSidebar
+              objects={OBJECT_REGISTRY}
+              selectedId={activeDef.id}
+              onSelectObject={handleSelectObject}
+            />
+          </ResizablePanel>
+          <ResizableHandle withHandle />
+          <ResizablePanel id="viewport" defaultSize="54%" minSize="32%" className="min-w-0">
             <ViewportPane
               viewerProps={viewerProps}
               hoveredLabel={hoveredLabel}
@@ -481,7 +582,17 @@ function StudioApp() {
             />
           </ResizablePanel>
           <ResizableHandle withHandle />
-          <ResizablePanel defaultSize="24%" minSize="300px" maxSize="560px" className="min-w-0">
+          <ResizablePanel
+            id="inspector"
+            panelRef={inspectorPanelRef}
+            defaultSize="24%"
+            minSize="300px"
+            maxSize="560px"
+            collapsible
+            collapsedSize={0}
+            onResize={panelSize => setInspectorOpen(panelSize.inPixels > 1)}
+            className="min-w-0"
+          >
             <InspectorPanel
               definition={activeDef}
               renderMode={renderMode}
@@ -493,6 +604,12 @@ function StudioApp() {
               onEdgeDetailPercentChange={setEdgeDetailPercent}
               creasesPercent={creasesPercent}
               onCreasesPercentChange={setCreasesPercent}
+              textureDetailsVisible={textureDetailsVisible}
+              onTextureDetailsVisibleChange={setTextureDetailsVisible}
+              textureBgVisible={textureBgVisible}
+              onTextureBgVisibleChange={setTextureBgVisible}
+              textureBgOpacityPercent={textureBgOpacityPercent}
+              onTextureBgOpacityPercentChange={setTextureBgOpacityPercent}
               dashedGuidesVisible={dashedGuidesVisible}
               onDashedGuidesVisibleChange={setDashedGuidesVisible}
               calloutsVisible={calloutsVisible}

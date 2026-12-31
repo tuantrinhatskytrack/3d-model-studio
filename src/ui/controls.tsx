@@ -40,6 +40,7 @@ export interface SelectOption<T extends string> {
 interface SimpleSelectProps<T extends string> {
   value: T
   options: Array<SelectOption<T>>
+  renderPreview?: (value: T) => ReactNode
   onChange: (value: T) => void
   ariaLabel: string
   className?: string
@@ -50,6 +51,7 @@ interface SimpleSelectProps<T extends string> {
 export function SimpleSelect<T extends string> ({
   value,
   options,
+  renderPreview,
   onChange,
   ariaLabel,
   className,
@@ -68,7 +70,8 @@ export function SimpleSelect<T extends string> ({
         size={size}
         className={cx('w-full', className)}
       >
-        <SelectValue />
+        {renderPreview?.(value)}
+        <SelectValue className={renderPreview && 'min-w-0 flex-1'} />
         <SelectIcon />
       </SelectTrigger>
       <SelectPortal>
@@ -83,7 +86,10 @@ export function SimpleSelect<T extends string> ({
               {options.map(option => (
                 <SelectItem key={option.value} value={option.value}>
                   <SelectItemIndicator />
-                  <SelectItemText>{option.label}</SelectItemText>
+                  <SelectItemText className={renderPreview && 'flex min-w-0 items-center gap-2'}>
+                    {renderPreview?.(option.value)}
+                    {renderPreview ? <span className='truncate'>{option.label}</span> : option.label}
+                  </SelectItemText>
                 </SelectItem>
               ))}
             </SelectList>
