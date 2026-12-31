@@ -19,6 +19,8 @@ import { quadrupedMechV2Definition } from './quadruped-mech-v2.ts'
 import { quadrupedWalkerDefinition } from './quadruped-walker.ts'
 import { sharpFolderDefinition } from './sharp-folder.ts'
 import { silverLaptopDefinition } from './silver-laptop.ts'
+import { retroCrtComputerDefinition } from './retro-crt-computer.ts'
+import { skytrackRetroLogoDefinition } from './skytrack-retro-logo.ts'
 import { skytrackPipelineDioramaDefinition } from './skytrack-pipeline-diorama.ts'
 import { skytrackPipelineFrostedRefDefinition } from './skytrack-pipeline-frosted-ref.ts'
 import { skytrackPipelineMatteVioletDefinition } from './skytrack-pipeline-matte-violet.ts'
@@ -56,6 +58,8 @@ export const OBJECT_REGISTRY: ObjectDefinition[] = [
   companionBotDefinition,
   droneGcsDefinition,
   silverLaptopDefinition,
+  retroCrtComputerDefinition,
+  skytrackRetroLogoDefinition,
   ironChairDefinition,
   inspectionClipboardDefinition,
   mod01InterfaceChassisDefinition,
